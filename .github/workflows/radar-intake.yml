@@ -1,0 +1,43 @@
+name: Scam radar reports
+
+# Checks each "Report this scam" issue: a well-formed report is thanked, labelled
+# and closed (it still counts); anything else is pointed to the right place.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  intake:
+    if: startsWith(github.event.issue.title, '[radar]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+      - name: Check the report
+        id: check
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: echo "count=$(node scripts/radar-check.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Thank and close
+        if: steps.check.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.issue.number }}
+          COUNT: ${{ steps.check.outputs.count }}
+        run: |
+          gh label create radar --color 9bd14c --description 'Scam radar report' --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh issue edit "$NUM" --add-label radar --repo "$GITHUB_REPOSITORY"
+          gh issue close "$NUM" --reason completed --repo "$GITHUB_REPOSITORY" --comment "Thank you. $COUNT anonymous fingerprints received. Each one reaches every Unmask user once another person reports the same scam, at the next website update (every 6 hours). Nothing else from this issue is used."
+      - name: Not a report
+        if: steps.check.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.issue.number }}
+        run: gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body "This doesn't contain a Scam radar report, so it won't be counted. Use **Report this scam** in the Unmask panel on a risky email; it fills this in for you."

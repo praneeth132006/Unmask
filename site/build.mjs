@@ -446,6 +446,31 @@ cpSync(join(root, 'site', 'media'), join(out, 'media'), { recursive: true });
 const VIDEO = JSON.parse(readFileSync(join(root, 'site', 'video.json'), 'utf8'));
 const SCAMS = JSON.parse(readFileSync(join(root, 'docs', 'scams.json'), 'utf8')).items;
 // Scam watch as a STIX 2.1 feed for threat-intelligence tools (also served over TAXII by the backend).
+/**
+ * "Report this scam" issues from GitHub, for the Scam radar list. Uses
+ * GITHUB_TOKEN when set (CI); without network the list is built from Scam
+ * watch alone, so the site always builds.
+ */
+async function radarIssues() {
+  const repo = process.env.GITHUB_REPOSITORY || 'praneeth132006/Unmask';
+  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'unmask-site-build', ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) };
+  const out = [];
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(`https://api.github.com/repos/${repo}/issues?state=all&per_page=100&page=${page}&sort=created&direction=desc`, { headers, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+      const list = await res.json();
+      for (const i of list) {
+        if (i.pull_request || !String(i.title).startsWith('[radar]')) continue;
+        out.push({ user: i.user?.login ?? '', createdAt: i.created_at, title: i.title, body: i.body ?? '', labels: (i.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name)) });
+      }
+      if (list.length < 100) break;
+    }
+  } catch (e) {
+    console.warn(`Scam radar: community reports not loaded (${e.message}); using Scam watch only.`);
+  }
+  return out;
+}
 const loadTs = async (entry) => {
   const tmp = join(out, `.${entry.split('/').pop()}.mjs`);
   execFileSync(join(root, 'extension', 'node_modules', '.bin', 'esbuild'), [join(root, entry), '--bundle', '--format=esm', '--platform=node', `--outfile=${tmp}`, '--log-level=warning']);
@@ -456,6 +481,9 @@ const loadTs = async (entry) => {
 const { buildFeedBundle } = await loadTs('extension/src/report/feed.ts');
 mkdirSync(join(out, 'feeds'));
 writeFileSync(join(out, 'feeds', 'scam-watch.stix.json'), JSON.stringify(await buildFeedBundle(SCAMS), null, 2));
+// Scam radar: anonymous fingerprints of confirmed scams and of scams several people reported.
+const { buildRadarFeed } = await loadTs('extension/src/report/radarFeed.ts');
+writeFileSync(join(out, 'feeds', 'radar.json'), JSON.stringify(await buildRadarFeed(SCAMS, await radarIssues())));
 // Example reports built from real phishing emails (HTML and PDF).
 cpSync(join(root, 'docs', 'examples'), join(out, 'examples'), { recursive: true });
 writeFileSync(join(out, '.nojekyll'), '');
