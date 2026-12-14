@@ -230,6 +230,9 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
           Powers “first contact” warnings and spots impostors using a contact’s name. The list stays in this browser and is never uploaded.
         </Toggle>
         {settings.senderHistory && <HistoryRow />}
+        <Toggle checked={settings.scamRadar} onChange={(v) => void update({ scamRadar: v })} title="Scam radar: warn about scams others reported">
+          Downloads a list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on this device. Nothing about your email is sent. Reporting a scam yourself is a separate button on risky emails.
+        </Toggle>
         <Toggle checked={settings.autoDomainAge} onChange={(v) => void update({ autoDomainAge: v })} title="Check how old the sender’s domain is">
           New domains are a strong phishing sign. Sends only the domain name (for example example.com) to rdap.org, the public domain registry lookup.
         </Toggle>

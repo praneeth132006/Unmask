@@ -6,6 +6,7 @@ import { startBridge, type BridgeRuntime } from '../src/lib/gmailBridge';
 import { analyzeInPage } from '../src/lib/remoteAnalyze';
 import { loadHistory, rememberSender } from '../src/lib/historyStore';
 import { loadProtection } from '../src/lib/protectionStore';
+import { loadRadar } from '../src/lib/radarStore';
 import { previewLink } from '../src/lib/previewClient';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, type Settings } from '../src/lib/settings';
 import { startProtection } from '../src/lib/gmailProtect';
@@ -44,6 +45,7 @@ export default defineContentScript({
       settings: () => settings,
       loadHistory,
       loadProtection,
+      loadRadar,
       rememberSender,
       loadVerdicts: async () => ((await browser.storage.local.get(VERDICTS_KEY))[VERDICTS_KEY] as Record<string, StoredVerdict> | undefined) ?? {},
       saveVerdicts: (v) => browser.storage.local.set({ [VERDICTS_KEY]: v }),

@@ -1,6 +1,7 @@
 import { FeedbackCard } from './FeedbackCard';
 import { ScoreBreakdownCard } from './ScoreBreakdownCard';
 import { ShareCard } from './ShareCard';
+import { RadarReport } from './RadarReport';
 import type { Finding, Report, TabId } from '../../core/types';
 import { Card, SEVERITY_STYLE, SectionTitle } from './ui';
 import { Icon } from './Icon';
@@ -297,6 +298,7 @@ export function Overview({
     <div>
       <PlainCard report={report} />
       <ShareCard report={report} />
+      <RadarReport report={report} />
       <div className="mt-3">
         {simple ? (
           <details className="group">

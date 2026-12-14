@@ -10,6 +10,10 @@ export interface WeekStats {
   high: number;
   clicksStopped: number;
   repliesStopped: number;
+  /** Brand names that risky emails pretended to be, with counts. Names of companies only. */
+  brands?: Record<string, number>;
+  /** Kinds of attack seen in risky emails (AttackKind), with counts. */
+  kinds?: Record<string, number>;
   /** Short hashes of the message keys counted this week. */
   seen: string[];
 }
@@ -27,7 +31,7 @@ export interface Stats {
 }
 
 export type StatEvent =
-  | { type: 'checked'; key: string; verdict: 'clear' | 'suspicious' | 'high' }
+  | { type: 'checked'; key: string; verdict: 'clear' | 'suspicious' | 'high'; brand?: string; kind?: string }
   | { type: 'stopped'; what: 'link' | 'reply' }
   | { type: 'practice'; right: number; of: number };
 
@@ -50,6 +54,13 @@ function tag(key: string): string {
   return (h >>> 0).toString(36);
 }
 
+function bump(m: Record<string, number> | undefined, k: string): Record<string, number> {
+  const next = { ...(m ?? {}) };
+  if (!(k in next) && Object.keys(next).length >= 30) return next;
+  next[k] = (next[k] ?? 0) + 1;
+  return next;
+}
+
 const empty = (): WeekStats => ({ checked: 0, warned: 0, high: 0, clicksStopped: 0, repliesStopped: 0, seen: [] });
 
 export function addEvent(stats: Stats, event: StatEvent, now = new Date()): Stats {
@@ -69,6 +80,10 @@ export function addEvent(stats: Stats, event: StatEvent, now = new Date()): Stat
     cur.checked++;
     if (event.verdict !== 'clear') cur.warned++;
     if (event.verdict === 'high') cur.high++;
+    if (event.verdict !== 'clear') {
+      if (event.brand) cur.brands = bump(cur.brands, event.brand.slice(0, 40));
+      if (event.kind) cur.kinds = bump(cur.kinds, event.kind.slice(0, 40));
+    }
   } else if (event.what === 'link') cur.clicksStopped++;
   else cur.repliesStopped++;
   const weeks = { ...stats.weeks, [week]: cur };

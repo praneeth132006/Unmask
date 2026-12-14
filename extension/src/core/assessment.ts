@@ -31,6 +31,11 @@ const KINDS: { kind: AttackKind; label: string; meaning: string; match: (id: str
   { kind: 'account-takeover', label: 'Possibly a hacked account', meaning: 'A sender you know, but sending differently than usual: their account may be in someone else\'s hands.', match: (id) => ['fingerprint-changed', 'contact-first-link'].includes(id) },
 ];
 
+/** "Password phishing" for 'credential-phishing'. */
+export function attackLabel(kind: string): string {
+  return KINDS.find((k) => k.kind === kind)?.label ?? kind;
+}
+
 const WEIGHT = { critical: 3, high: 2, medium: 1, low: 0.5, info: 0, good: 0 } as const;
 
 /** Attachment findings are named after the file's hash; what kind of file it is decides the attack. */

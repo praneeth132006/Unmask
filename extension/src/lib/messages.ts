@@ -87,5 +87,6 @@ export interface AnalyzeRequest {
   raw: string;
   history?: import('../analyzers/history').SenderHistory;
   protection?: import('../analyzers/protection').ProtectionList;
+  radar?: import('../analyzers/radar').RadarFeed;
 }
 export type AnalyzeResponse = { ok: true; report: import('../core/types').Report } | { ok: false; error: string };

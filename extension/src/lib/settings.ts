@@ -21,6 +21,8 @@ export interface Settings {
   traceMode: 'builtin' | 'server';
   /** Remember who emails you (on this device only) for "first contact" warnings. */
   senderHistory: boolean;
+  /** Scam radar: download anonymous fingerprints of scams other users reported, and warn on a match. */
+  scamRadar: boolean;
   /** Look up certificate history (crt.sh) and mail DNS records (dns.google) for the sender and link domains. */
   domainIntel: boolean;
   /** Look up who runs the sending server (reverse DNS, network) by sending its IP address to dns.google. */
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   traceMode: 'builtin',
   senderHistory: true,
+  scamRadar: true,
   domainIntel: true,
   ipIntel: false,
   gmailBanner: true,

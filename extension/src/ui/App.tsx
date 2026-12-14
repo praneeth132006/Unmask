@@ -1,4 +1,5 @@
 import { AskHelperCard, WeeklyCard } from './components/FamilyCards';
+import { RecapCard } from './components/RecapCard';
 import { EXAMPLE_EMAIL } from '../demo/example';
 import { AiCard } from './components/AiCard';
 import { browser } from 'wxt/browser';
@@ -18,6 +19,7 @@ import { SEVERITY_RANK } from '../core/score';
 import { registrableDomain, sameOrg } from '../lib/domain';
 import { loadHistory, rememberSender } from '../lib/historyStore';
 import { loadProtection } from '../lib/protectionStore';
+import { loadRadar } from '../lib/radarStore';
 import { decodeImageInBrowser } from '../lib/imageDecode';
 import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings, type Theme } from '../lib/settings';
 import type { HighlightTarget } from '../lib/highlight';
@@ -193,7 +195,7 @@ export function App() {
         // Emails opened from files may be samples from anywhere: compare them with the history, but never learn from them.
         const history = settings.senderHistory ? await loadHistory() : undefined;
         const source = cached?.raw ?? (await load());
-        const r = cached?.report ?? (await analyzeRawEmail(source, { history, protection: await loadProtection(), decodeImage: decodeImageInBrowser }));
+        const r = cached?.report ?? (await analyzeRawEmail(source, { history, protection: await loadProtection(), radar: await loadRadar(), decodeImage: decodeImageInBrowser }));
         if (run !== runId.current) return;
         if (cacheKey) cache.current.set(cacheKey, { report: r, raw: source });
         setRaw(source);
@@ -739,6 +741,7 @@ function EmptyState({
       )}
 
       <WeeklyCard />
+      <RecapCard />
 
       <h2 className="mb-2 mt-6 px-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Tools</h2>
       <div className="grid grid-cols-2 gap-2">

@@ -7,6 +7,7 @@ import { syncLoginGuard } from '../src/lib/loginGuardSetup';
 import { fetchScreenshot, scanUrl, UrlscanPending } from '../src/integrations/urlscan';
 import { isOutlookUrl } from '../src/lib/outlookDom';
 import { traceQueued, webRequestHub } from '../src/lib/builtinTrace';
+import { RADAR_KEY, radarStale, refreshRadar } from '../src/lib/radarStore';
 
 /** Only Gmail and Google's own content hosts may be fetched on the content script's behalf. */
 function isAllowedGmailUrl(url: string): boolean {
@@ -40,7 +41,7 @@ async function analyzeElsewhere(req: AnalyzeRequest): Promise<AnalyzeResponse> {
   // Firefox's background is a page with a DOM; Chrome's is a worker without one.
   if ((import.meta.env.FIREFOX || import.meta.env.SAFARI) && typeof DOMParser !== 'undefined') {
     const [{ analyzeRawEmail }, { slimReport }] = await Promise.all([import('../src/core/analyze'), import('../src/lib/slimReport')]);
-    return { ok: true, report: slimReport(await analyzeRawEmail(req.raw, { history: req.history, protection: req.protection })) };
+    return { ok: true, report: slimReport(await analyzeRawEmail(req.raw, { history: req.history, protection: req.protection, radar: req.radar })) };
   }
   await ensureOffscreen();
   return ((await browser.runtime.sendMessage({ ...req, target: 'offscreen' })) as AnalyzeResponse | undefined) ?? { ok: false, error: 'The analysis page did not answer.' };
@@ -91,6 +92,23 @@ export default defineBackground(() => {
     const b = browser as unknown as { sidePanel?: { open(o: { tabId: number }): Promise<void> }; sidebarAction?: { open(): Promise<void> } };
     const opening = b.sidePanel ? b.sidePanel.open({ tabId: sender.tab.id }) : b.sidebarAction?.open();
     opening?.catch((err: unknown) => console.warn('[unmask] could not open the panel', err));
+  });
+
+  // Scam radar: keep the list of reported scam fingerprints fresh. Only the public list is downloaded.
+  let radarBusy: Promise<unknown> | null = null;
+  const refreshIfStale = () => {
+    if (radarBusy) return;
+    radarBusy = (async () => {
+      const st = await loadSettings();
+      if (!st.scamRadar) return;
+      const c = ((await browser.storage.local.get(RADAR_KEY))[RADAR_KEY] as { fetched: number; tried: number } | undefined) ?? { fetched: 0, tried: 0 };
+      if (radarStale(c)) await refreshRadar();
+    })().catch(() => {}).finally(() => (radarBusy = null));
+  };
+  refreshIfStale();
+  browser.runtime.onMessage.addListener((req: { type?: string }, sender) => {
+    if (req?.type !== 'unmask:radar-refresh' || sender.id !== browser.runtime.id) return;
+    refreshIfStale();
   });
 
   // "Warn on fake sign-in pages anywhere": the content script is registered only while it's on.

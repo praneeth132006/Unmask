@@ -101,7 +101,7 @@ describe('family mode inside Gmail', () => {
 
   it('offers "Ask Sam" instead of "Open anyway" on a High risk email', async () => {
     const { events, opened } = await start({ gmailBanner: true, inboxBadges: true, clickProtection: true, senderHistory: false, familyMode: true, helperName: 'Sam', helperEmail: 'sam@example.org' });
-    expect(events).toContainEqual({ type: 'checked', key: expect.any(String), verdict: 'high' });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'checked', key: expect.any(String), verdict: 'high', brand: 'PayPal' }));
     document.getElementById('bad')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
     await until(() => Boolean(dialog()));
     const labels = [...dialog()!.querySelectorAll('button, a')].map((b) => b.textContent);

@@ -13,6 +13,7 @@ import { historyFindings, type SenderHistory } from '../analyzers/history';
 import { senderTraits } from '../analyzers/fingerprint';
 import { findBrandLogos, logoFindings } from '../analyzers/logos';
 import { protectionFindings, type ProtectionList } from '../analyzers/protection';
+import { matchRadar, radarFindings, radarIndicators, type RadarFeed } from '../analyzers/radar';
 import { findQrCodes, qrFindings, qrLinks, type ImageDecoder } from '../analyzers/qr';
 import { deliveryPath, entryHop, originIp, receivedFindings } from '../analyzers/received';
 import { dkimFindings } from '../analyzers/dkim';
@@ -32,6 +33,8 @@ export interface AnalyzeOptions {
   history?: SenderHistory;
   /** Your protected brands, protected contacts and trusted senders. */
   protection?: ProtectionList;
+  /** Anonymous fingerprints of scams other Unmask users reported (Scam radar). */
+  radar?: RadarFeed;
   /** Decodes images for QR-code scanning. Without it, only PDF images that need no decoder are scanned. */
   decodeImage?: ImageDecoder;
 }
@@ -81,7 +84,10 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // A verified trusted sender is by definition not a stranger.
   const pastFindings = (opts.history ? historyFindings(email, opts.history, senderTraits(email, auth, hops, links)) : []).filter((f) => !(verifiedTrusted && f.id === 'first-contact'));
 
-  const findings = sortFindings([...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings]);
+  // Compared on this device: the reported fingerprints were downloaded, nothing about this email is sent.
+  const radarHits = opts.radar?.entries.length && !verifiedTrusted ? radarFindings(matchRadar(await radarIndicators({ email, links, attachments }), opts.radar)) : [];
+
+  const findings = sortFindings([...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits]);
   const { score, verdict } = scoreFindings(findings);
 
   return {

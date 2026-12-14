@@ -13,6 +13,8 @@ import type { Report } from '../core/types';
 import type { FetchRawResponse, GmailMessageRef, GmailState } from './messages';
 import type { SenderHistory } from '../analyzers/history';
 import type { ProtectionList } from '../analyzers/protection';
+import type { RadarFeed } from '../analyzers/radar';
+import { recapTags } from './recap';
 import { findMessageRoot } from './highlight';
 import { BADGE_ATTR, BANNER_ATTR, PEEK_ATTR, confirmDialog, createBadge, createBanner, createPeekButton, showPeekCard, topReasons, type DialogOptions } from './inpage';
 import { plainSummary } from '../core/plain';
@@ -110,6 +112,8 @@ export interface ProtectDeps {
   settings: () => ProtectSettings;
   loadHistory: () => Promise<SenderHistory>;
   loadProtection?: () => Promise<ProtectionList>;
+  /** Scam radar fingerprints, downloaded; undefined when it is off. */
+  loadRadar?: () => Promise<RadarFeed | undefined>;
   rememberSender: (report: Report) => Promise<void>;
   loadVerdicts: () => Promise<Record<string, StoredVerdict>>;
   saveVerdicts: (v: Record<string, StoredVerdict>) => Promise<void>;
@@ -129,6 +133,7 @@ export interface ProtectDeps {
 export interface AnalyzeExtras {
   history?: SenderHistory;
   protection?: ProtectionList;
+  radar?: RadarFeed;
 }
 
 const ROW_ATTR = 'data-unmask-row';
@@ -188,10 +193,11 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
       const s = deps.settings();
       history = s.senderHistory ? await deps.loadHistory().catch(() => undefined) : undefined;
       const protection = await deps.loadProtection?.().catch(() => undefined);
-      const report = await deps.analyze(res.raw, { history, protection });
+      const radar = await deps.loadRadar?.().catch(() => undefined);
+      const report = await deps.analyze(res.raw, { history, protection, radar });
       if (stopped) return null;
       reports.set(key, report);
-      deps.onEvent?.({ type: 'checked', key, verdict: report.verdict });
+      deps.onEvent?.({ type: 'checked', key, verdict: report.verdict, ...recapTags(report) });
       drawBanner(key, report);
       if (s.senderHistory) await deps.rememberSender(report).catch(() => {});
       const thread = threadOverride ?? site.threadId(doc);

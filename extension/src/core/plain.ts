@@ -16,7 +16,7 @@ export interface PlainSummary {
   action: string;
 }
 
-function claimedBrand(report: Report): string | null {
+export function claimedBrand(report: Report): string | null {
   const from = report.email.from;
   if (!from) return null;
   return brandsMentionedIn(senderClaim(from.name, from.domain))[0]?.name ?? detectLookalike(from.domain)?.brand.name ?? null;
