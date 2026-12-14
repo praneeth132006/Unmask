@@ -1,6 +1,6 @@
 # Unmask privacy policy
 
-_Last updated: 19 October 2026_
+_Last updated: 14 December 2026_
 
 Unmask is a browser extension that analyses emails for signs of phishing. It is designed so your email content stays on your computer.
 
@@ -22,7 +22,11 @@ Unmask is a browser extension that analyses emails for signs of phishing. It is 
 
 **Family mode.** The helper's name and email, and a salted fingerprint of the Settings PIN, are stored in this browser. *Ask* only opens a draft email in your own mail app; Unmask sends nothing.
 
-**Weekly summary.** Unmask counts, in this browser only, how many emails it checked, warned about, and how many risky clicks and replies it stopped, for the last eight weeks. Message ids are kept only as short one-way tags so an email isn't counted twice; no addresses, subjects or content are stored.
+**Weekly summary.** Unmask counts, in this browser only, how many emails it checked, warned about, and how many risky clicks and replies it stopped, for the last two years. Message ids are kept only as short one-way tags so an email isn't counted twice; no addresses, subjects or content are stored.
+
+**Yearly recap.** For risky emails, the weekly counts also keep the name of the brand the email pretended to be (for example PayPal) and the kind of trick, so *Your year with Unmask* can show them. No addresses, subjects or content. The picture is made in your browser and goes only where you share it.
+
+**Scam radar.** Unmask downloads a public list of anonymous scam fingerprints from `praneeth132006.github.io/Unmask/feeds/radar.json` a few times a day (the same file for everyone; GitHub Pages sees your IP address, as with any visit) and compares emails with it on your computer. Nothing about your email is sent. Turn it off under Settings → Privacy.
 
 ## What is sent, and only when
 
@@ -42,6 +46,7 @@ Unmask is a browser extension that analyses emails for signs of phishing. It is 
 | An attachment's SHA-256 hash | VirusTotal, using your API key | Only when you click **Check on VirusTotal** |
 | An attachment's SHA-256 hash | Hybrid Analysis or MalwareBazaar (abuse.ch), using your own key | Only when you click that service's button on the **Documents** tab. |
 | The verdict, the score, the ids of the checks that fired and the Unmask version; the sender's domain only if you tick it | Nobody, until you post it: GitHub opens in a new tab with the "Wrong verdict" form filled in, under your own account, and you can edit or discard it | Only when you click **No, it got this wrong** and then **Open a GitHub issue** (or copy the text yourself) |
+| One-way fingerprints of a risky email (codes made from its link domains, sender domain, attachment hashes, subject shape and layout), and the brand it faked | Nobody, until you post it: GitHub opens in a new tab with the report filled in, under your own account | Only when you click **Report this scam** and press Submit on GitHub. The issue is public |
 | A link to a Google Doc, Sheet, Slides or Drive file | Google (docs.google.com, drive.google.com), anonymously: no cookies, not signed in as you | Only when you click **Look inside** and allow access. The shared copy is downloaded and read on your computer. |
 
 **Unmask never uploads a file anywhere.** Files are read on your computer; only their hashes are ever sent, and only when you click.

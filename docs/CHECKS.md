@@ -371,6 +371,27 @@ First-contact warnings start once Unmask knows 10 senders, so a new install does
 
 ---
 
+## Scam radar
+
+Source: [`analyzers/radar.ts`](../extension/src/analyzers/radar.ts). Compares the email's anonymous fingerprints with the list downloaded from the website (`feeds/radar.json`), on your device.
+
+| Fingerprint | Made from |
+|---|---|
+| `d:` | Each website the links go to (the registrable domain; the full host on shared hosting such as `pages.dev`). Brand-owned sites, link shorteners and big shared services are left out |
+| `f:` | The sender's domain, unless it is webmail or a brand's own |
+| `a:` | Each attached file's SHA-256 |
+| `s:` | The subject with "Re:", names, addresses and numbers taken out |
+| `b:` | The sequence of HTML tags (the template), when there are at least 30 |
+
+Each is `type:` plus the first 16 hex characters of SHA-256 of `unmask-radar-v1|type|value`. A match needs one `d`, `f` or `a` fingerprint, or `s` and `b` together. Skipped for trusted senders verified by DMARC or DKIM.
+
+| Check | Severity | Points |
+|---|---|---|
+| Matches a confirmed Scam watch case, or a scam three or more people reported | High | 30 |
+| Matches a scam two people reported | Medium | 18 |
+
+A fingerprint reaches the list only when two different GitHub accounts reported it within 180 days, or a maintainer labels the report `radar-confirmed`. Reports labelled `radar-reject` are ignored.
+
 ## Your protection list
 
 Source: [`analyzers/protection.ts`](../extension/src/analyzers/protection.ts). Only runs for entries you add in Settings.

@@ -4,6 +4,10 @@ All notable changes to Unmask. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- **Scam radar:** when someone reports a scam, every other Unmask user is warned about emails that match it, and nobody's email is shared. **Report this scam** sends only one-way fingerprints (of the scam's website, sender domain, files, subject shape and layout) as a GitHub issue; once two people report the same one, it goes onto a public list that every copy of Unmask downloads and checks on the device. Scam watch cases are on it from the start.
+- **Your year with Unmask:** a shareable picture of the year: emails checked, warnings, scams stopped, the brand faked most, the top trick, your riskiest week and longest streak. Made from the counts on your device.
+
 ## [0.7.0] - 2026-11-25
 
 ### Added

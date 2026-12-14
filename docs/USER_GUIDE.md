@@ -197,6 +197,14 @@ Under the findings, **Why the score is …** lists every check that added points
 
 On Suspicious and High risk emails, **Warn someone about this email** makes a picture of the verdict (what it pretends to be, the main reasons and what to do) to paste into a family or team chat, or copies the same as text. Addresses are written as `paypa1[.]top` so nobody can click them by mistake.
 
+### Scam radar: warn every other Unmask user
+
+Below that, **Report this scam** shares the scam with everyone who uses Unmask, without sharing the email. Unmask turns the scam into a few **anonymous fingerprints**: one-way codes made from the website its links go to, the sender's domain, any attached files, and the shape of the subject and layout. The codes can't be turned back into the email, your address or the links. **What is shared** lists every code before you send.
+
+The button opens a GitHub issue with only those codes (and the brand name, if the scam faked one). You need a GitHub account and you press **Submit** yourself, so your GitHub name shows as the reporter. When **two different people** report the same fingerprint, it goes onto the public list at the next website update (every 6 hours). Cases in [Scam watch](https://praneeth132006.github.io/Unmask/scams.html) are on it straight away.
+
+Everyone's Unmask downloads that list a few times a day and compares each email with it on the computer. A match shows **N Unmask users reported this scam** (or **Matches a confirmed scam campaign**), adds to the score, and says which part matched. Downloading the list sends nothing about your email. Turn it off under **Settings → Privacy → Scam radar**.
+
 ---
 
 ## 4. Hover to see it in the email
@@ -303,6 +311,10 @@ Family mode is a guard rail, not a cage: someone determined can still copy a lin
 Open the panel with no email selected and click **Practise spotting scams**, or use the link on the welcome tab. You get 10 realistic, made-up emails (about six scams and four real ones) built like the real thing: a boss asking for gift cards, a changed bank account, a callback "invoice", a fake job, a payroll calendar invite, a device-code login, a ClickFix "CAPTCHA", and genuine bank alerts, shares and security codes. Choose *It's a scam* or *It's real*, then see the lesson and Unmask's explanation in plain words. Nothing in the emails can be clicked, and nothing is sent anywhere. It works well for family members, classes and team awareness sessions.
 
 Finish a round without a mistake and you can print a **Scam Spotter certificate** with your name. Your best score, along with **streaks** (weeks in a row Unmask has been protecting you) and the number of **scams caught**, shows as badges on the weekly card in the empty panel. They are counted only on your computer.
+
+### Your year with Unmask
+
+Once Unmask has checked some email, the empty panel shows **Your 2026 with Unmask**. Open it for a picture that sums up the year: emails checked, warnings, high-risk scams, risky clicks and replies stopped, your longest streak, the brand scammers faked most, their top trick, your riskiest week and your best quiz score. **Share**, **Copy picture**, **Save** or **Text** it to send it to friends or post it. It is made from the counts on your computer, so no emails, senders or links are in it. Earlier years can be picked when there are any.
 
 ---
 
@@ -513,6 +525,7 @@ Open Settings with the **gear icon**. The **?** icon next to it opens this guide
 - **urlscan.io scans** are always private (50 free per day). There is no setting: links in your email can contain personal tokens.
 - **Protection inside Gmail:** the warning banner, inbox badges, and the link and reply checks, each with its own switch.
 - **Privacy → Remember who emails me:** powers first-contact warnings. Shows how many senders are remembered, with **Forget all**.
+- **Privacy → Scam radar:** on by default. Downloads the public list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on your computer. Nothing about your email is sent.
 - **Privacy → Check how old the sender's domain is:** on by default. It sends only the domain name (for example `example.com`) to rdap.org, the public registry lookup.
 - **Privacy → Check certificate history and mail records:** on by default. Sends only domain names to crt.sh and dns.google to spot brand-new certificates and domains without mail records, and fetches each DKIM signing key so Unmask can verify signatures itself.
 - **Privacy → Check who runs the sending server:** off by default. Sends the IP address of the server that delivered the email (never your own) to dns.google, to spot mail sent from home connections and rented servers.
