@@ -35,7 +35,14 @@ export const BRANDS: Brand[] = [
   { name: 'Coinbase', keywords: ['coinbase'], domains: ['coinbase.com'] },
   { name: 'Binance', keywords: ['binance'], domains: ['binance.com'] },
   { name: 'Coinkite / COLDCARD', keywords: ['coinkite', 'coldcard'], domains: ['coinkite.com', 'coldcard.com', 'coldcard.io'] },
-  { name: 'Ledger', keywords: ['ledger live', 'ledger wallet'], domains: ['ledger.com'] },
+  { name: 'Ledger', keywords: ['ledger', 'ledger live', 'ledger wallet'], domains: ['ledger.com'] },
+  { name: 'Trust Wallet', keywords: ['trust wallet', 'trustwallet'], domains: ['trustwallet.com'] },
+  { name: 'OpenSea', keywords: ['opensea'], domains: ['opensea.io'] },
+  { name: 'Ripple', keywords: ['ripple', 'ripple xrp'], domains: ['ripple.com', 'xrpl.org'] },
+  { name: 'Uniswap', keywords: ['uniswap'], domains: ['uniswap.org'] },
+  { name: 'SushiSwap', keywords: ['sushiswap', 'sushi swap'], domains: ['sushi.com'] },
+  { name: 'Lido', keywords: ['lido finance'], domains: ['lido.fi'] },
+  { name: 'Bitcoin Core', keywords: ['bitcoin core', 'bitcoincore'], domains: ['bitcoincore.org'] },
   { name: 'Trezor', keywords: ['trezor'], domains: ['trezor.io', 'trezor.com'] },
   { name: 'Kraken', keywords: ['kraken'], domains: ['kraken.com'] },
   { name: 'MetaMask', keywords: ['metamask'], domains: ['metamask.io', 'consensys.io'] },
@@ -138,7 +145,7 @@ export const BRANDS: Brand[] = [
  * "zoom"). On their own they say nothing: Chase Thompson, apple-farm.com and
  * a "zoom call" are not impersonation. They only count with context.
  */
-export const COMMON_WORD_KEYWORDS = new Set(['apple', 'outlook', 'amazon', 'meta', 'messenger', 'twitter', 'chase', 'adobe', 'steam', 'zoom', 'slack', 'ups', 'wise', 'citi', 'jio', 'evri', 'stripe', 'monzo', 'kotak', 'medicare', 'nhs', 'shopee']);
+export const COMMON_WORD_KEYWORDS = new Set(['apple', 'outlook', 'amazon', 'meta', 'messenger', 'twitter', 'chase', 'adobe', 'steam', 'zoom', 'slack', 'ups', 'wise', 'citi', 'jio', 'evri', 'stripe', 'monzo', 'kotak', 'medicare', 'nhs', 'shopee', 'ledger', 'ripple']);
 
 /** Words that make a name or domain sound like an official account or a login page. */
 export const OFFICIAL_CONTEXT = /\b(bank|banking|support|security|secure|account|accounts|team|service|services|alert|alerts|billing|payment|payments|notification|notifications|customer|care|verify|verification|official|id|help|helpdesk|login|signin|sign in|update|noreply|no reply|admin|center|centre|wallet|refund|kyc|invoice|delivery|tracking|store|card|cards|prime|pay|online|kundenservice|kundendienst|sicherheit|konto|soporte|servicio|seguridad|cuenta|suporte|atendimento|seguran[cç]a|conta|assistance|service client|s[eé]curit[eé]|compte|assistenza|sicurezza|klantenservice|layanan)\b|(?:サポート|お客様|カスタマー|サービス|सेवा|सुरक्षा|خدمة|أمان|שירות)/i;
@@ -192,6 +199,22 @@ export function brandsMentionedIn(text: string): Brand[] {
       return words.length >= 6 && !words.includes(' ') && compact.includes(words);
     }),
   );
+}
+
+const twins = (s: string) => s.replace(/[1il|]/g, 'l').replace(/0/g, 'o').replace(/5/g, 's').replace(/rn/g, 'm').replace(/vv/g, 'w');
+/** A brand's name respelt with letters that look alike: "Mlcrosoft", "WaIIet". Nobody honest writes a name that way. */
+export function disguisedBrand(name: string): Brand | null {
+  const plain = foldText(name).replace(/ /g, '');
+  // Capital I for l only shows before the case is dropped.
+  const seen = twins(plain);
+  for (const b of BRANDS) {
+    for (const k of b.keywords) {
+      const word = k.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (word.length < 6 || COMMON_WORD_KEYWORDS.has(k)) continue;
+      if (!plain.includes(word) && seen.includes(twins(word))) return b;
+    }
+  }
+  return null;
 }
 
 /**

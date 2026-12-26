@@ -86,7 +86,7 @@ These reports were built by Unmask from **real phishing emails** in the public [
 
 Each report has **Part A**, a plain-language summary for leaders and non-technical staff, and **Part B**, the full technical analysis for security teams. Open the HTML version in your browser or download the PDF.
 
-> **Tested on 400 real phishing emails from this collection: 346 caught (86.5%), 285 of them rated High risk, no failures.** See [how that was measured](../CONTRIBUTING.md).
+> **Tested on 400 real phishing emails from this collection that no check was written against: 330 caught (82.5%), 150 of them rated High risk, no failures.** See [how that was measured](BENCHMARK.md).
 
 ### 1. A fake Binance "withdrawal successful" email
 

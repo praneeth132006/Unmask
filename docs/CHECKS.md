@@ -144,6 +144,8 @@ Source: [`analyzers/sender.ts`](../extension/src/analyzers/sender.ts).
 | Replies go to a free webmail address | High | 20 | Reply-To `secure-team@protonmail.com` |
 | Replies go to another domain | Medium | 12 | Not counted for verified share and invite notifications (Google Docs, Dropbox, DocuSign…), which put the person who shared in Reply-To, or for mailing lists whose Reply-To is the list's own address (`List-Post`/`List-Id`), unless that address is free webmail |
 | Bounce address on another domain | Low | 3 | Normal for newsletters, so it barely counts |
+| Name imitates a brand with look-alike letters | Critical | 35 | "Mlcrosoft", "Trust WaIIet" |
+| Sent from a throwaway app address | Medium | 15 | "KingsChip" from `perfect1-b41cf.firebaseapp.com` |
 | No valid From address | Medium | 10 | |
 
 **Domain age** (online, on by default; see [Online checks](#online-checks)): registered under 30 days ago **High 25**; under 6 months **Medium 10**; no registration record **Medium 10**; older is a note. Skipped for free webmail and known brands.
@@ -208,6 +210,7 @@ Findings are grouped by type: the same problem on several links becomes one find
 | Punycode / internationalized domain | High | 20 |
 | Points straight at an IP address | High | 20 |
 | Domain contains a brand it doesn't own | High | 18 |
+| Has the tracking-link shape of a bulk scam-mailing kit | Medium | 20 |
 | URL shortener (bit.ly, tinyurl, …) | Medium | 10 |
 | Carries a base64-encoded email address in its path or query (not on the sender's own or a mail-tracking domain) | Medium | 10 |
 | Free hosting or forms service (Firebase, Netlify, Cloudflare Pages/Workers/R2, Azure Web Apps, Google Forms, IPFS, Telegraph, …) | Low | 5 |
@@ -373,7 +376,7 @@ First-contact warnings start once Unmask knows 10 senders, so a new install does
 
 ## Scam radar
 
-Source: [`analyzers/radar.ts`](../extension/src/analyzers/radar.ts). Compares the email's anonymous fingerprints with the list downloaded from the website (`feeds/radar.json`), on your device.
+Source: [`analyzers/radar.ts`](../extension/src/analyzers/radar.ts). Compares the email's fingerprints with the list downloaded from the website (`feeds/radar.json`), on your device.
 
 | Fingerprint | Made from |
 |---|---|
@@ -390,7 +393,7 @@ Each is `type:` plus the first 16 hex characters of SHA-256 of `unmask-radar-v1|
 | Matches a confirmed Scam watch case, or a scam three or more people reported | High | 30 |
 | Matches a scam two people reported | Medium | 18 |
 
-A fingerprint reaches the list only when two different GitHub accounts reported it within 180 days, or a maintainer labels the report `radar-confirmed`. Reports labelled `radar-reject` are ignored.
+A report reaches the list only after a maintainer has looked at it and approved it with `scripts/radar-approve.mjs`, which refuses widely used websites and copies the exact codes into `site/radar-approved.json`. Entries drop off after 180 days. The email itself can't be worked out from a fingerprint, but someone determined could work out which website or sender domain it stands for.
 
 ## Your protection list
 
@@ -428,7 +431,12 @@ Source: [`extension/rules/*.yml`](../extension/rules), checked by [`analyzers/ru
 | `parcel-fee` | Medium | 12 | A parcel held until you pay a small fee, with a link, not verified from a carrier |
 | `crypto-giveaway` | High | 20 | Send crypto and receive double, or a "crypto giveaway" |
 | `advance-fee` | High | 18 | An inheritance, lottery or fund transfer of millions, with a request to claim or share |
-| `sextortion` | High | 22 | Claims of recordings from your camera, with a bitcoin demand or deadline |
+| `sextortion` | High | 22 | Claims of recordings from your camera or data copied by a trojan, with a bitcoin demand or deadline |
+| `crypto-claim` | High | 22 | Free tokens, an airdrop or a mining payout waiting to be claimed |
+| `stranger-donation` | High | 25 | A stranger, often ill or a lottery winner, wants to give you a large sum |
+| `casino-bonus` | Medium | 15 | Free spins or a betting bonus, with a link |
+| `dating-bait` | Medium | 15 | A mass-mailed dating or flirt invitation, with a link |
+| `survey-prize` | Medium | 15 | A prize or voucher for a short survey, with a link |
 | `mailbox-quota` | Medium | 12 | Mailbox full or about to be closed, with a link, not verified from a mail provider |
 | `voicemail-lure` | Medium | 10 | A voicemail, missed call or fax to open through a link, not verified from a phone service |
 

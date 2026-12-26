@@ -1,0 +1,12 @@
+id: dating-bait
+title: "Dating or flirt invitation from a stranger"
+plain: "It says someone is waiting to meet you. Mass-mailed dating invitations lead to paid chat sites or romance scams."
+severity: medium
+points: 15
+category: content
+when:
+  any: ["/\\b(sex ?dating|naughty date|lonely (women|girls|ladies)|horny|hot girls|lewd)\\b/", "/\\b(ukrainian|european|russian|asian|single|oekra[iï]ense|ucraine|ukrainische) (girls?|women|ladies|beauties|vrouwen|meisjes|bellezze|frauen|girl)\\b/", "/\\b(lokale vrouwen|ondeugende singles|einsame frauen|donne sole|femmes seules)\\b/", "/\\b(looking for a lover|sexy ?flirt\\w*)\\b/"]
+  needs_link: true
+examples:
+  phish: "Subject: She wants to meet you\n\nUkrainian girls near you are waiting. Click for date: https://x.example/meet"
+  legit: "Subject: Book club on Thursday\n\nWe are reading a novel about two women who meet in Kyiv. Bring your copy."

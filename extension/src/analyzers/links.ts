@@ -200,8 +200,17 @@ const FLAG_SPECS: Record<string, FlagSpec> = {
   'no-https': { severity: 'low', points: 3, title: 'Link is not encrypted (http://)' },
   // Phishing kits read the victim's address from the link to pre-fill a fake login page.
   'victim-email': { severity: 'high', points: 18, title: 'Link carries an email address, hidden, for a pre-filled login page' },
+  'bulk-kit': { severity: 'medium', points: 20, title: 'Link has the shape made by a bulk scam-mailing kit' },
   'encoded-email': { severity: 'medium', points: 10, title: 'Link carries an email address in encoded form' },
 };
+
+/**
+ * Tracking links made by mass-mailing kits that keep appearing in collected scam email, on ever-changing websites:
+ * /4hccDZ2530olMP232bocguwqehc551DGXA and /suwzk.php?32=25a08da9e0e3c977a_52
+ */
+const BULK_KIT = /^\/(?:rd\/)?[0-9a-z][A-Za-z]{4,7}\d{3,6}[A-Za-z]{4,6}\d{2,4}[a-z]{9,16}\d{2,6}[A-Za-z0-9]{0,24}$/;
+const BULK_KIT_PHP = /^\/[a-z0-9]{5}\.php$/;
+const isBulkKit = (u: URL) => BULK_KIT.test(u.pathname) || (BULK_KIT_PHP.test(u.pathname) && /^\?32=[0-9a-z_]{12,}/i.test(u.search));
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 
@@ -285,6 +294,8 @@ export function inspectLink(raw: RawLink, senderDomain = ''): LinkInfo {
   if (u?.port && !['80', '443'].includes(u.port)) flags.push(flag('odd-port', `port ${u.port}`));
   if (u && DOWNLOAD_EXT.test(u.pathname)) flags.push(flag('download', u.pathname.split('/').pop() ?? u.pathname));
   if (u?.protocol === 'http:' && !info.isIp) flags.push(flag('no-https', host));
+
+  if (u && isBulkKit(u)) flags.push(flag('bulk-kit', host));
 
   if (u) {
     const viaTrackerHost = matchesHost(originalHost, TRACKERS) || matchesHost(host, TRACKERS);

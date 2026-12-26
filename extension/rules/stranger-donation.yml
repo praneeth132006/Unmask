@@ -1,0 +1,11 @@
+id: stranger-donation
+title: "A stranger wants to give you money"
+plain: "It says a stranger, often ill or a lottery winner, wants to give you a large sum. The money does not exist; the fees they ask for do."
+severity: high
+points: 25
+category: content
+when:
+  any: ["/\\b(donation|donate|donating|gift|spende|donaci[oó]n|doa[cç][aã]o|don)\\b[^\\n]{0,80}[$€£][ ]?\\d[\\d.,]{6,}/", "/[$€£]?[ ]?\\d[\\d.,]{6,}[ ]?(usd|eur|dollars|euros|[$€£])?[^\\n]{0,80}\\b(charity|donation|orphan\\w*|less privileged|spende|humanitarian)\\b/", "/\\b(terminal(ly)? (ill|illness)|terminal cancer|estado terminal|cancer du|phase terminale)\\b[^\\n]{0,400}\\b(fund|funds|charity|donate|inheritance|doar|fundos|don|heran[cç]a)\\b/", "/\\bi (know|am aware) this (message|mail|letter) (may|might|will) come to you as a surprise\\b/"]
+examples:
+  phish: "Subject: Donation\n\nI am Manuel, I won the lottery and you have a donation of $2,800,000.00. Reply to receive it."
+  legit: "Subject: Thank you for your gift\n\nYour donation of $25.00 to the food bank arrived. A receipt is attached for your tax records."

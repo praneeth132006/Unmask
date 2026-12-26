@@ -1,0 +1,12 @@
+id: survey-prize
+title: "A prize for answering a survey"
+plain: "It promises a gift from a well-known shop for a short survey. These collect card details for a \"delivery fee\" and start a subscription."
+severity: medium
+points: 15
+category: content
+when:
+  any: ["/\\b(survey|umfrage|umfrageteam|enqu[eê]te|encuesta|sondage|sondaggio)\\b[^\\n]{0,200}\\b(gift ?card|voucher|win|winner|prize|reward|gewinnen|gutschein|geschenk\\w*|cadeau\\w*|premio|regalo|ends today)\\b/", "/\\b(gewinnen sie|winnen|win|selected|geselecteerd|ausgew[aä]hlt)\\b[^\\n]{0,120}\\b(makita|dewalt|yeti|oral ?b|iphone|macbook|gutschein|cadeaukaart|cadeaukaarten|cooler|combo kit)\\b/", "/\\b\\d{2,4} ?€?[^\\n]{0,12}\\b(cadeaukaart|gutschein)\\b/"]
+  needs_link: true
+examples:
+  phish: "Subject: You have been selected\n\nYou were selected to win a Makita combo kit. Take the 30 second survey: https://x.example/s"
+  legit: "Subject: Customer survey\n\nThank you for your visit. Tell us how we did in this short survey: https://shop.example/feedback"

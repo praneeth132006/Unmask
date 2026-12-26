@@ -1,0 +1,11 @@
+id: crypto-claim
+title: "Free crypto tokens to claim"
+plain: "It says free crypto tokens or a payout are waiting to be claimed. The page behind the link empties the wallet you connect."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(claim|receive|collect|get)\\b[^\\n]{0,60}\\b(airdrop|xrp|tokens?|eth|\\$?sushi|nft reward|crypto rewards?)\\b[^\\n]{0,40}\\b(now|share|today|reward|rewards|free|before|bonus|allocation|inside)\\b/", "/\\bairdrop\\b[^\\n]{0,80}\\b(claim|exclusive|reward|rewards|eligible|inside|connect)\\b/", "/\\b(token|community) allocation program\\b/", "/\\bbitcoin (wallet|mining|account)\\b[^\\n]{0,160}\\b(funded with|has been (credited|passive|passively)|will be (cancelled|deleted))\\b/"]
+examples:
+  phish: "Subject: Claim your airdrop\n\nYou are eligible. Claim your free tokens now before the airdrop ends: https://x.example/claim"
+  legit: "Subject: Weekly markets note\n\nBitcoin rose four percent this week while token prices were flat. Read the full note on our site."

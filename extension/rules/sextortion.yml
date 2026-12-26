@@ -5,7 +5,7 @@ severity: high
 points: 22
 category: content
 when:
-  any: ["/(recorded|recording|video of) you/", "/(hacked|access to|infected) (your )?(device|computer|webcam|camera|phone)/", "/(adult|porn|xxx) (site|website|video)/"]
+  any: ["/(recorded|recording|video of) you/", "/(hacked|access to|infected) (your )?(device|computer|webcam|camera|phone)/", "/(adult|porn|xxx) (site|website|video)/", "/(trojan|malware|virus|rat)[^.\n]{0,80}(captured|collected|copied|recorded|stole)[^.\n]{0,40}(data|files|contacts|video|screen)/"]
   also: ["bitcoin", "btc", "wallet", "pay", "48 hours", "/\\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\\b/", "bc1"]
 examples:
   phish: "Subject: I know your password\n\nI hacked your device and recorded you through your webcam while you visited an adult site. Pay $1500 in bitcoin to the wallet below within 48 hours or I send the video to your contacts."

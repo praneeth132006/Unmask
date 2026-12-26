@@ -154,9 +154,9 @@ Using another mail app? Save the email as an `.eml` file and drop it on the pane
 
 > **Measured on every change, with public corpora** ([how](docs/BENCHMARK.md)):
 >
-> 🏆 **86.5% of 400 real phishing emails caught** from the [phishing_pot](https://github.com/rf-peixoto/phishing_pot) research collection (bank, crypto-wallet, tax-refund, prize and invoice scams in many languages), 286 rated High risk
-> 🏆 **6.0% false alarms on 4,150 real legitimate emails** from the [SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/), including marketing built to look like spam. The first run found 13.9%; each cause was fixed with a test
-> 🏆 **0 errors**, median under 1 millisecond per email, all on one computer
+> 🏆 **82.5% of 400 real phishing emails it had never seen, caught**, from the [phishing_pot](https://github.com/rf-peixoto/phishing_pot) research collection (bank, crypto-wallet, tax-refund, prize and invoice scams in many languages), 150 rated High risk. On the emails used while improving the checks it is 90%
+> 🏆 **6.2% false alarms on 4,150 real legitimate emails from 2002** from the [SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/), including marketing built to look like spam. The first run found 13.9%; each cause was fixed with a test
+> 🏆 **0 errors**, median 1.5 milliseconds per email, all on one computer
 >
 > Got a wrong verdict? Press **Was this right?** in the panel: it opens a pre-filled report with only what you choose to share, never the email. **[See the report Unmask produces for a real phish](docs/REPORTS.md#real-examples)**: a fake Binance withdrawal, a fake COLDCARD advisory and a fake gift-card survey, each with the executive summary and the technical analysis.
 

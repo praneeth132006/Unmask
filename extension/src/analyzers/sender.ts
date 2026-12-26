@@ -1,6 +1,6 @@
 import { getHeaders } from '../core/parse';
 import type { Finding, ParsedEmail } from '../core/types';
-import { brandsMentionedIn, FREE_MAIL_DOMAINS, isBrandDomain, isCountrySite, senderClaim } from './brands';
+import { brandsMentionedIn, disguisedBrand, FREE_MAIL_DOMAINS, isBrandDomain, isCountrySite, senderClaim } from './brands';
 import { detectLookalike } from './lookalike';
 import { registrableDomain, sameOrg } from '../lib/domain';
 
@@ -59,6 +59,30 @@ export function analyzeSender(email: ParsedEmail, verified = false): Finding[] {
   } else if (claimed.length) {
     // Already explained by the lookalike finding; still note the brand claim at low weight.
     findings.push({ id: 'brand-impersonation', category: 'sender', severity: 'medium', points: 10, title: `Display name uses the ${claimed[0]!.name} brand` });
+  }
+
+  const disguised = claimed.length ? null : disguisedBrand(from.name);
+  if (disguised && !isBrandDomain(disguised, fromOrg)) {
+    findings.push({
+      id: 'brand-impersonation',
+      category: 'sender',
+      severity: 'critical',
+      points: 35,
+      title: `The sender's name imitates ${disguised.name} with look-alike letters`,
+      detail: `"${from.name}" is spelt to look like ${disguised.name}. It was sent from ${from.domain}.`,
+    });
+  }
+
+  // Anyone can open a project on an app host in minutes and send its automatic emails under any name.
+  if (/(?:^|\.)(?:firebaseapp\.com|web\.app)$/.test(from.domain) && from.name) {
+    findings.push({
+      id: 'sender-app-host',
+      category: 'sender',
+      severity: 'medium',
+      points: 15,
+      title: 'Sent from a throwaway app address, not a company’s own domain',
+      detail: `${from.domain} is a free address Google gives to test apps. Real companies send from a domain of their own.`,
+    });
   }
 
   // 4. Free webmail pretending to be an organisation.

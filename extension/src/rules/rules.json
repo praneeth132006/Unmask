@@ -113,6 +113,36 @@
     }
   },
   {
+    "id": "casino-bonus",
+    "title": "Casino or betting bonus you did not ask for",
+    "plain": "It offers free spins or a betting bonus to get you to sign up. Mass-mailed casino offers often lead to unlicensed sites that keep deposits.",
+    "severity": "medium",
+    "points": 15,
+    "category": "content",
+    "any": [
+      "/\\b(free ?spins|freispielen?|gratis ?spins|tours gratuits|giros gr[aá]tis|giri gratis)\\b/",
+      "/\\b(casino|kasino)\\b[^\\n]{0,120}\\b(bonus|promo ?code|willkommens\\w*|bienvenue|bienvenida|welkomst\\w*|jackpot)\\b/",
+      "/\\b(bonus|willkommensbonus|welkomstbonus)\\b[^\\n]{0,80}\\b(casino|kasino)\\b/"
+    ],
+    "also": [
+      "casino",
+      "bonus",
+      "spins",
+      "freispiele",
+      "einzahlung",
+      "deposit",
+      "storting",
+      "dépôt"
+    ],
+    "subject": [],
+    "needsLink": true,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: 200 free spins for new players\n\nCasino welcome bonus: 100% up to $750 plus 200 free spins on your first deposit. Play now: https://x.example/play",
+      "legit": "Subject: Your weekend in Monaco\n\nYour hotel is five minutes from the old casino square. Breakfast is included."
+    }
+  },
+  {
     "id": "cheque-overpayment",
     "title": "Sends a cheque and wants part of the money sent on",
     "plain": "It gives you a cheque and wants part of it sent on. The cheque bounces later and the money you sent is gone.",
@@ -154,6 +184,28 @@
     }
   },
   {
+    "id": "crypto-claim",
+    "title": "Free crypto tokens to claim",
+    "plain": "It says free crypto tokens or a payout are waiting to be claimed. The page behind the link empties the wallet you connect.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(claim|receive|collect|get)\\b[^\\n]{0,60}\\b(airdrop|xrp|tokens?|eth|\\$?sushi|nft reward|crypto rewards?)\\b[^\\n]{0,40}\\b(now|share|today|reward|rewards|free|before|bonus|allocation|inside)\\b/",
+      "/\\bairdrop\\b[^\\n]{0,80}\\b(claim|exclusive|reward|rewards|eligible|inside|connect)\\b/",
+      "/\\b(token|community) allocation program\\b/",
+      "/\\bbitcoin (wallet|mining|account)\\b[^\\n]{0,160}\\b(funded with|has been (credited|passive|passively)|will be (cancelled|deleted))\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Claim your airdrop\n\nYou are eligible. Claim your free tokens now before the airdrop ends: https://x.example/claim",
+      "legit": "Subject: Weekly markets note\n\nBitcoin rose four percent this week while token prices were flat. Read the full note on our site."
+    }
+  },
+  {
     "id": "crypto-giveaway",
     "title": "Crypto giveaway or \"double your coins\" offer",
     "plain": "It promises free or doubled cryptocurrency if you send some first. That money is never returned.",
@@ -172,6 +224,28 @@
     "examples": {
       "phish": "Subject: Official ETH giveaway\n\nTo celebrate, send 0.5 ETH to the address below and receive 1 ETH back, double your coins instantly!",
       "legit": "Subject: Your monthly statement\n\nYour crypto exchange statement for October is ready in your account."
+    }
+  },
+  {
+    "id": "dating-bait",
+    "title": "Dating or flirt invitation from a stranger",
+    "plain": "It says someone is waiting to meet you. Mass-mailed dating invitations lead to paid chat sites or romance scams.",
+    "severity": "medium",
+    "points": 15,
+    "category": "content",
+    "any": [
+      "/\\b(sex ?dating|naughty date|lonely (women|girls|ladies)|horny|hot girls|lewd)\\b/",
+      "/\\b(ukrainian|european|russian|asian|single|oekra[iï]ense|ucraine|ukrainische) (girls?|women|ladies|beauties|vrouwen|meisjes|bellezze|frauen|girl)\\b/",
+      "/\\b(lokale vrouwen|ondeugende singles|einsame frauen|donne sole|femmes seules)\\b/",
+      "/\\b(looking for a lover|sexy ?flirt\\w*)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": true,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: She wants to meet you\n\nUkrainian girls near you are waiting. Click for date: https://x.example/meet",
+      "legit": "Subject: Book club on Thursday\n\nWe are reading a novel about two women who meet in Kyiv. Bring your copy."
     }
   },
   {
@@ -587,7 +661,8 @@
     "any": [
       "/(recorded|recording|video of) you/",
       "/(hacked|access to|infected) (your )?(device|computer|webcam|camera|phone)/",
-      "/(adult|porn|xxx) (site|website|video)/"
+      "/(adult|porn|xxx) (site|website|video)/",
+      "/(trojan|malware|virus|rat)[^.\n]{0,80}(captured|collected|copied|recorded|stole)[^.\n]{0,40}(data|files|contacts|video|screen)/"
     ],
     "also": [
       "bitcoin",
@@ -604,6 +679,49 @@
     "examples": {
       "phish": "Subject: I know your password\n\nI hacked your device and recorded you through your webcam while you visited an adult site. Pay $1500 in bitcoin to the wallet below within 48 hours or I send the video to your contacts.",
       "legit": "Subject: Security camera footage\n\nThe video of the delivery at your door was saved to your account."
+    }
+  },
+  {
+    "id": "stranger-donation",
+    "title": "A stranger wants to give you money",
+    "plain": "It says a stranger, often ill or a lottery winner, wants to give you a large sum. The money does not exist; the fees they ask for do.",
+    "severity": "high",
+    "points": 25,
+    "category": "content",
+    "any": [
+      "/\\b(donation|donate|donating|gift|spende|donaci[oó]n|doa[cç][aã]o|don)\\b[^\\n]{0,80}[$€£][ ]?\\d[\\d.,]{6,}/",
+      "/[$€£]?[ ]?\\d[\\d.,]{6,}[ ]?(usd|eur|dollars|euros|[$€£])?[^\\n]{0,80}\\b(charity|donation|orphan\\w*|less privileged|spende|humanitarian)\\b/",
+      "/\\b(terminal(ly)? (ill|illness)|terminal cancer|estado terminal|cancer du|phase terminale)\\b[^\\n]{0,400}\\b(fund|funds|charity|donate|inheritance|doar|fundos|don|heran[cç]a)\\b/",
+      "/\\bi (know|am aware) this (message|mail|letter) (may|might|will) come to you as a surprise\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Donation\n\nI am Manuel, I won the lottery and you have a donation of $2,800,000.00. Reply to receive it.",
+      "legit": "Subject: Thank you for your gift\n\nYour donation of $25.00 to the food bank arrived. A receipt is attached for your tax records."
+    }
+  },
+  {
+    "id": "survey-prize",
+    "title": "A prize for answering a survey",
+    "plain": "It promises a gift from a well-known shop for a short survey. These collect card details for a \"delivery fee\" and start a subscription.",
+    "severity": "medium",
+    "points": 15,
+    "category": "content",
+    "any": [
+      "/\\b(survey|umfrage|umfrageteam|enqu[eê]te|encuesta|sondage|sondaggio)\\b[^\\n]{0,200}\\b(gift ?card|voucher|win|winner|prize|reward|gewinnen|gutschein|geschenk\\w*|cadeau\\w*|premio|regalo|ends today)\\b/",
+      "/\\b(gewinnen sie|winnen|win|selected|geselecteerd|ausgew[aä]hlt)\\b[^\\n]{0,120}\\b(makita|dewalt|yeti|oral ?b|iphone|macbook|gutschein|cadeaukaart|cadeaukaarten|cooler|combo kit)\\b/",
+      "/\\b\\d{2,4} ?€?[^\\n]{0,12}\\b(cadeaukaart|gutschein)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": true,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: You have been selected\n\nYou were selected to win a Makita combo kit. Take the 30 second survey: https://x.example/s",
+      "legit": "Subject: Customer survey\n\nThank you for your visit. Tell us how we did in this short survey: https://shop.example/feedback"
     }
   },
   {

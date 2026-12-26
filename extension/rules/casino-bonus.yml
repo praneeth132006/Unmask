@@ -1,0 +1,13 @@
+id: casino-bonus
+title: "Casino or betting bonus you did not ask for"
+plain: "It offers free spins or a betting bonus to get you to sign up. Mass-mailed casino offers often lead to unlicensed sites that keep deposits."
+severity: medium
+points: 15
+category: content
+when:
+  any: ["/\\b(free ?spins|freispielen?|gratis ?spins|tours gratuits|giros gr[aá]tis|giri gratis)\\b/", "/\\b(casino|kasino)\\b[^\\n]{0,120}\\b(bonus|promo ?code|willkommens\\w*|bienvenue|bienvenida|welkomst\\w*|jackpot)\\b/", "/\\b(bonus|willkommensbonus|welkomstbonus)\\b[^\\n]{0,80}\\b(casino|kasino)\\b/"]
+  also: ["casino", "bonus", "spins", "freispiele", "einzahlung", "deposit", "storting", "dépôt"]
+  needs_link: true
+examples:
+  phish: "Subject: 200 free spins for new players\n\nCasino welcome bonus: 100% up to $750 plus 200 free spins on your first deposit. Play now: https://x.example/play"
+  legit: "Subject: Your weekend in Monaco\n\nYour hotel is five minutes from the old casino square. Breakfast is included."

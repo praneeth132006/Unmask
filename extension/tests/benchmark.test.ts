@@ -20,7 +20,7 @@ const enabled = !!dir && existsSync(join(dir, 'phish')) && existsSync(join(dir, 
 
 interface Row { file: string; verdict: string; score: number; ms: number; top: string[]; checks: string[]; subject: string }
 
-async function run(sub: 'phish' | 'ham'): Promise<Row[]> {
+async function run(sub: 'phish' | 'unseen' | 'ham'): Promise<Row[]> {
   const files = readdirSync(join(dir, sub)).filter((f) => f.endsWith('.eml')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const rows: Row[] = [];
   for (const f of files) {
@@ -55,6 +55,18 @@ function perCheck(phish: Row[], ham: Row[]): CheckPrecision[] {
 }
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
+/** 95% range a rate could plausibly have, given how many emails were measured (Wilson). */
+export function range(n: number, d: number): [number, number] {
+  if (!d) return [0, 0];
+  const z = 1.96, p = n / d, k = 1 + (z * z) / d;
+  const mid = (p + (z * z) / (2 * d)) / k, half = (z / k) * Math.sqrt((p * (1 - p)) / d + (z * z) / (4 * d * d));
+  return [Math.round((mid - half) * 1000) / 10, Math.round((mid + half) * 1000) / 10];
+}
+const between = ([a, b]: [number, number]) => `${a} to ${b}%`;
+
+/** The near-identical copies of one mass mailing count once: same subject shape, same checks. */
+const campaign = (r: Row) => `${r.subject.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim().slice(0, 40)}|${r.checks.filter((c) => !c.startsWith('link-')).sort().join(',')}`;
+
 const flagged = (r: Row) => r.verdict === 'high' || r.verdict === 'suspicious';
 function signals(rows: Row[]): [string, number][] {
   const n: Record<string, number> = {};
@@ -66,31 +78,50 @@ describe.skipIf(!enabled)('public benchmark', () => {
   it('measures detection and false alarms', async () => {
     const phish = await run('phish');
     const ham = await run('ham');
-    const all = [...phish, ...ham].map((r) => r.ms).sort((a, b) => a - b);
+    const unseen = existsSync(join(dir, 'unseen')) ? await run('unseen') : [];
+    const all = [...phish, ...unseen, ...ham].map((r) => r.ms).sort((a, b) => a - b);
     const falseAlarms = ham.filter(flagged);
     const summary = {
       phish: { total: phish.length, caught: phish.filter(flagged).length, high: phish.filter((r) => r.verdict === 'high').length, caughtPct: pct(phish.filter(flagged).length, phish.length) },
       ham: { total: ham.length, falseAlarms: falseAlarms.length, highRisk: ham.filter((r) => r.verdict === 'high').length, falseAlarmPct: pct(falseAlarms.length, ham.length) },
-      errors: [...phish, ...ham].filter((r) => r.verdict === 'error').length,
+      unseen: { total: unseen.length, caught: unseen.filter(flagged).length, high: unseen.filter((r) => r.verdict === 'high').length, caughtPct: pct(unseen.filter(flagged).length, unseen.length) },
+      errors: [...phish, ...unseen, ...ham].filter((r) => r.verdict === 'error').length,
       medianMs: Math.round(all[Math.floor(all.length / 2)]! * 10) / 10,
       slowestMs: Math.round(all[all.length - 1]!),
+      corpus: existsSync(join(dir, 'corpus.sha256')) ? readFileSync(join(dir, 'corpus.sha256'), 'utf8').trim() : '',
       source: existsSync(join(dir, 'phish-source.txt')) ? readFileSync(join(dir, 'phish-source.txt'), 'utf8').trim() : '',
     };
     const checks = perCheck(phish, ham);
-    const result = { summary, checks, phishSignals: signals(phish.filter(flagged)), falseAlarmSignals: signals(falseAlarms), falseAlarms: falseAlarms.map(({ file, verdict, score, top, subject }) => ({ file, verdict, score, top, subject })), missed: phish.filter((r) => r.verdict === 'clear').map(({ file, score, subject }) => ({ file, score, subject })) };
+    const result = { summary, checks, missedUnseen: unseen.filter((r) => !flagged(r)).length, phishSignals: signals(phish.filter(flagged)), falseAlarmSignals: signals(falseAlarms), falseAlarms: falseAlarms.map(({ file, verdict, score, top, subject }) => ({ file, verdict, score, top, subject })), missed: phish.filter((r) => r.verdict === 'clear').map(({ file, score, subject }) => ({ file, score, subject })) };
+    const kinds = (rows: Row[]) => { const g = new Map<string, boolean>(); for (const r of rows) g.set(campaign(r), (g.get(campaign(r)) ?? true) && flagged(r)); return { total: g.size, caught: [...g.values()].filter(Boolean).length }; };
+    const n = (x: number) => x.toLocaleString('en-US');
+    const phishRow = (label: string, t: typeof summary.phish) => `| ${label} | ${n(t.total)} | **${t.caughtPct}% caught** (${t.caught}; likely ${between(range(t.caught, t.total))}): ${t.high} High risk, ${t.caught - t.high} Suspicious |`;
     const md = [
       '| | Emails | Result |',
       '|---|---|---|',
-      `| Real phishing ([phishing_pot](https://github.com/rf-peixoto/phishing_pot)) | ${summary.phish.total} | **${summary.phish.caughtPct}% caught** (${summary.phish.caught}), ${summary.phish.high} rated High risk |`,
-      `| Real legitimate email ([SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/)) | ${summary.ham.total} | **${summary.ham.falseAlarmPct}% false alarms** (${summary.ham.falseAlarms} rated Suspicious or High risk, ${summary.ham.highRisk} High risk) |`,
-      `| Speed | ${summary.phish.total + summary.ham.total} | median ${summary.medianMs} ms per email, slowest ${summary.slowestMs} ms, ${summary.errors} errors |`,
+      ...(unseen.length ? [phishRow('Phishing Unmask was never tuned on ([phishing_pot](https://github.com/rf-peixoto/phishing_pot))', summary.unseen)] : []),
+      phishRow('Phishing used while improving the checks (same collection)', summary.phish),
+      `| Real legitimate email from 2002 ([SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/)) | ${n(ham.length)} | **${summary.ham.falseAlarmPct}% false alarms** (${falseAlarms.length}; likely ${between(range(falseAlarms.length, ham.length))}): ${summary.ham.highRisk} High risk, ${falseAlarms.length - summary.ham.highRisk} Suspicious |`,
+      `| Speed | ${n(all.length)} | median ${summary.medianMs} ms per email, slowest ${summary.slowestMs} ms, ${summary.errors} errors |`,
     ].join('\n');
-    const checksMd = ['| Check | Fires on phishing | Fires on real mail | Precision |', '|---|---|---|---|', ...checks.map((c) => `| \`${c.id}\` | ${c.phishPct}% (${c.phish}) | ${c.hamPct}% (${c.ham}) | ${c.precision}% |`)].join('\n');
+    // Per folder: hard_ham is marketing that looks like spam, so one average hides a lot.
+    const folders = [...new Set(ham.map((r) => r.file.replace(/-[^-]*$/, '')))].sort();
+    const foldersMd = ['| Legitimate folder | Emails | Suspicious | High risk |', '|---|---|---|---|', ...folders.map((f) => {
+      const rows = ham.filter((r) => r.file.replace(/-[^-]*$/, '') === f), high = rows.filter((r) => r.verdict === 'high').length, sus = rows.filter((r) => r.verdict === 'suspicious').length;
+      return `| \`${f}\` | ${n(rows.length)} | ${pct(sus, rows.length)}% (${sus}) | ${pct(high, rows.length)}% (${high}) |`;
+    })].join('\n');
+    const best = unseen.length ? summary.unseen : summary.phish;
+    const [tpHigh, fpHigh] = [best.high / best.total, summary.ham.highRisk / ham.length], [tpAny, fpAny] = [best.caught / best.total, falseAlarms.length / ham.length];
+    const right = (base: number, tp: number, fp: number) => `${Math.round((base * tp * 100) / (base * tp + (1 - base) * fp || 1))}%`;
+    const ratesMd = ['| If this share of your mail is phishing | A High risk mark is right | Any warning is right |', '|---|---|---|', ...[0.5, 0.05, 0.01, 0.001].map((b) => `| ${b * 100}% | ${right(b, tpHigh, fpHigh)} | ${right(b, tpAny, fpAny)} |`)].join('\n');
+    const k = kinds(unseen.length ? unseen : phish);
+    const campaignsMd = `Counting near-identical emails of one mass mailing once: ${k.caught} of ${k.total} campaigns caught in full (${pct(k.caught, k.total)}%).`;
+    const checksMd = ['| Check | Fires on phishing | Fires on real mail | Precision |', '|---|---|---|---|', ...checks.map((c) => `| \`${c.id}\` | ${c.phishPct}% (${c.phish}) | ${c.hamPct}% (${c.ham}) | ${c.ham + c.phish < 10 ? 'too few to say' : `${c.precision}%`} |`)].join('\n');
     if (process.env.UNMASK_BENCH_OUT) {
       const out = resolve(__dirname, '..', '..', process.env.UNMASK_BENCH_OUT);
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, 'benchmark.json'), JSON.stringify(result, null, 2));
-      writeFileSync(join(out, 'benchmark.md'), `${md}\n`);
+      writeFileSync(join(out, 'benchmark.md'), `${md}\n\n${campaignsMd}\n\n${foldersMd}\n\n${ratesMd}\n`);
       writeFileSync(join(out, 'checks.md'), `${checksMd}\n`);
     }
     process.stdout.write(`\nBENCHMARK ${JSON.stringify(summary)}\n${md}\n`);
