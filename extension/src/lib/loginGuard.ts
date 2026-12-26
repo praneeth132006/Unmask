@@ -27,6 +27,20 @@ export interface LoginWarning {
 /** "Sign in", "password" or "account" in the languages Unmask reads. */
 const SIGN_IN = /\b(?:sign ?in|log ?in|password|verify|account|iniciar sesi[oó]n|contraseña|cuenta|clave|entrar|senha|conta|connexion|connecter|mot de passe|compte|anmelden|anmeldung|einloggen|passwort|konto|accedi|accesso|conto|inloggen|wachtwoord|masuk|kata sandi|akun)\b|लॉग ?इन|लॉगिन|साइन ?इन|पासवर्ड|లాగిన్|పాస్|உள்நுழை|கடவுச்சொல்|ログイン|サインイン|パスワード|تسجيل الدخول|كلمة المرور|התחבר|כניסה|סיסמה/i;
 
+/** A password box, including one dressed up as a plain text box to avoid checks like this. */
+export function isPasswordBox(el: HTMLInputElement): boolean {
+  if (el.type === 'password') return true;
+  if (!['text', 'tel', 'number', ''].includes(el.type)) return false;
+  if (/^(?:current|new)-password$/.test(el.autocomplete)) return true;
+  const masked = getComputedStyle(el).getPropertyValue('-webkit-text-security');
+  if (masked && masked !== 'none') return true;
+  return /\b(?:password|passwd|passwort|contraseña|senha)\b/i.test(`${el.name.replace(/[_-]/g, ' ')} ${el.placeholder} ${el.getAttribute('aria-label') ?? ''}`);
+}
+
+export function findPasswordBox(doc: Document): HTMLInputElement | null {
+  return [...doc.querySelectorAll('input')].slice(0, 200).find(isPasswordBox) ?? null;
+}
+
 /** Sites people sign in to with a brand's account (Sign in with Google…) aren't impersonating it. */
 const SSO_WORDS = /\b(?:(?:sign|log) ?(?:in|up)|continue|connect) (?:with|using|via) [\p{L}\d]+(?: [\p{L}\d]+)?/giu;
 

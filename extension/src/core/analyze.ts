@@ -1,4 +1,4 @@
-import { isAttachedEmail, parseEmail, unreadableReason, unreadParts } from './parse';
+import { isAttachedEmail, normalizeRaw, parseEmail, unreadableReason, unreadParts } from './parse';
 import { mergeFindings, scoreFindings, sortFindings } from './score';
 import { registrableDomain } from '../lib/domain';
 import type { Finding, Forensics, ParsedEmail, Report } from './types';
@@ -116,6 +116,7 @@ function attachedEmailFindings(list: NonNullable<Report['attachedEmails']>): Fin
  * still gets the results of all the others, and the report says what is missing.
  */
 export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, opts: AnalyzeOptions = {}, depth = 0): Promise<Report> {
+  raw = normalizeRaw(raw);
   let email: ParsedEmail;
   try {
     email = await parseEmail(raw);

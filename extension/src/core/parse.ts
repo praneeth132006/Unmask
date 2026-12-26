@@ -25,6 +25,27 @@ function toBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array {
   return content instanceof Uint8Array ? content : new Uint8Array(content);
 }
 
+/**
+ * Files saved by other programs: UTF-16 text, a byte-order mark, blank lines before the headers, or old Mac line
+ * ends. Each would hide the headers. Anything normal is returned untouched, so signatures still match byte for byte.
+ */
+export function normalizeRaw(raw: string | ArrayBuffer | Uint8Array): string | ArrayBuffer | Uint8Array {
+  if (typeof raw === 'string') {
+    let s = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    if (/^\s*[\r\n]/.test(s.slice(0, 200))) s = s.replace(/^\s+/, '');
+    return s.includes('\r') && !s.includes('\n') ? s.replace(/\r/g, '\r\n') : s;
+  }
+  let b = toBytes(raw);
+  const utf16 = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : null;
+  if (utf16) return normalizeRaw(new TextDecoder(utf16).decode(b));
+  if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) b = b.subarray(3);
+  let i = 0;
+  while (i < b.length && (b[i] === 10 || b[i] === 13 || b[i] === 32 || b[i] === 9)) i++;
+  if (i && b.subarray(0, i).some((c) => c === 10 || c === 13)) b = b.subarray(i);
+  if (b.includes(13) && !b.includes(10)) return new Uint8Array(Array.from(b).flatMap((c) => (c === 13 ? [13, 10] : [c])));
+  return b.length === (raw as ArrayBuffer).byteLength ? raw : b;
+}
+
 /** Gmail's "Show original" page and copy/paste often lose the CR in CRLF; postal-mime handles both. */
 export async function parseEmail(raw: string | ArrayBuffer | Uint8Array): Promise<ParsedEmail> {
   const email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer', forceRfc822Attachments: true });
