@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 step() { printf '\n\033[1m▶ %s\033[0m\n' "$1"; }
 step "Unit tests";            pnpm test
 step "Typecheck";             pnpm typecheck
+step "Command line";          pnpm cli >/dev/null
+step "Gmail add-on";          pnpm gmail-addon >/dev/null
+step "Website";               pnpm site >/dev/null
 step "Build: Chrome";         pnpm build >/dev/null
 step "Build: Firefox";        pnpm build:firefox >/dev/null
 step "Build: Edge";           pnpm build:edge >/dev/null

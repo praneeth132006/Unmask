@@ -25,6 +25,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
+      - run: pnpm cli
+      - run: pnpm gmail-addon
+      - run: pnpm site
       - run: pnpm build
       - run: pnpm build:firefox
       - run: pnpm build:edge

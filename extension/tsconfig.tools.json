@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    ".wxt/wxt.d.ts",
+    "../cli/src",
+    "../gmail-addon/src/*.ts",
+    "../site/*.ts"
+  ]
+}

@@ -20,7 +20,7 @@
     "icons": "node scripts/gen-icons.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json",
     "test:e2e": "node e2e/run.mjs",
     "licenses": "node scripts/third-party-licenses.mjs",
     "build:e2e": "UNMASK_E2E=1 wxt build",
