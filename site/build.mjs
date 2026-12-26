@@ -27,6 +27,7 @@ const PAGES = [
   { md: 'docs/REPORTS.md', out: 'reports.html', title: 'Investigation reports', nav: 'Reports' },
   { md: 'docs/PERMISSIONS.md', out: 'permissions.html', title: 'Why Unmask asks for each permission', nav: 'Permissions' },
   { md: 'PRIVACY.md', out: 'privacy.html', title: 'Privacy policy', nav: 'Privacy' },
+  { md: 'docs/TRUST.md', out: 'trust.html', title: 'Data protection sheet', nav: 'Data protection' },
   { md: 'docs/LIMITS_AND_COSTS.md', out: 'limits.html', title: 'Free limits and costs', nav: 'Limits and costs' },
   { md: 'CHANGELOG.md', out: 'changelog.html', title: 'Changelog', nav: 'Changelog' },
 ];
@@ -37,6 +38,7 @@ const LINK_MAP = {
   'FILE_FORENSICS.md': 'files.html',
   'REPORTS.md': 'reports.html',
   'TEAMS.md': 'teams.html',
+  'TRUST.md': 'trust.html',
   'BENCHMARK.md': 'benchmark.html',
   'LIMITS_AND_COSTS.md': 'limits.html',
   'PERMISSIONS.md': 'permissions.html',

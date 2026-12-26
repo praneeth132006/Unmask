@@ -13,7 +13,7 @@ function extensionVersion(): string {
   }
 }
 
-export function FeedbackCard({ report }: { report: Report }) {
+export function FeedbackCard({ report, copyOnly = false }: { report: Report; /** The organisation doesn't allow public reports. */ copyOnly?: boolean }) {
   const version = extensionVersion();
   const [step, setStep] = useState<'ask' | 'thanks' | 'wrong'>('ask');
   const [mistake, setMistake] = useState<Mistake>(likelyMistake(report));
@@ -50,12 +50,12 @@ export function FeedbackCard({ report }: { report: Report }) {
               <input type="checkbox" checked={includeDomain} onChange={(e) => setIncludeDomain(e.target.checked)} /> Also share the sender’s domain ({domain})
             </label>
           )}
-          <p className="text-[var(--text-2)]">This is everything that will be shared. The email itself, your address and the links are never included.</p>
+          <p className="text-[var(--text-2)]">This is everything that will be shared. The email itself, your address and the links are never included.{copyOnly ? ' Copy it and send it to your IT team.' : ' It is public, under your GitHub name.'}</p>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-[var(--surface-2)] p-2 font-mono text-[11px]" aria-label="What will be shared">{`${text.title}\n${text.why}`}</pre>
           <div className="flex flex-wrap gap-1.5">
-            <a className="inline-flex items-center rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-[var(--on-accent)]" href={feedbackUrl(report, opts)} target="_blank" rel="noopener noreferrer">
-              Open a GitHub issue
-            </a>
+            {!copyOnly && <a className="inline-flex items-center rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-[var(--on-accent)]" href={feedbackUrl(report, opts)} target="_blank" rel="noopener noreferrer">
+              Report on GitHub
+            </a>}
             <CopyButton value={`${text.title}\n${text.why}`} label="Copy instead" />
             <Button onClick={() => setStep('ask')}>Cancel</Button>
           </div>

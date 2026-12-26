@@ -42,6 +42,8 @@ export interface ProtectSettings {
   helperPhone?: string;
   /** Larger text, in the banners and dialogs too. */
   largeText?: boolean;
+  /** Set by the organisation: a line to show on warnings. */
+  org?: { helpText: string; helpUrl: string };
 }
 
 /** Where a mail web app keeps its messages. Gmail is the default; Outlook on the web has its own. */
@@ -135,6 +137,8 @@ export interface ProtectDeps {
   canPreview?: () => boolean;
   /** Counts what Unmask did, for the weekly summary (kept on this device). */
   onEvent?: (e: StatEvent) => void;
+  /** Family mode only: something the helper may want to know about. */
+  onFamilyEvent?: (what: 'opened' | 'link' | 'reply', report: Report) => void;
   debounceMs?: number;
 }
 
@@ -240,7 +244,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     if (dismissed.has(key)) {
       return placeBanner(key, `hidden:${label}`, () => createNotCheckedStrip(doc, { lead: `${label}.`, reason: 'You hid the warning for this email.', end: '', button: 'Show it', onRetry: () => { dismissed.delete(key); drawBanner(key, report); } }));
     }
-    placeBanner(key, JSON.stringify([label, report.score, plain, s.familyMode, s.helperName, s.helperEmail, s.largeText]), () =>
+    placeBanner(key, JSON.stringify([label, report.score, plain, s.familyMode, s.helperName, s.helperEmail, s.largeText, s.org?.helpText]), () =>
       createBanner(doc, {
         verdict: report.verdict,
         score: report.score,
@@ -248,6 +252,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
         reasons: plain.reasons.length ? plain.reasons : topReasons(report.findings),
         action: plain.action,
         ...askChoice(s, report),
+        ...(s.org?.helpText ? { org: { text: s.org.helpText, url: s.org.helpUrl } } : {}),
         onOpenPanel: deps.openPanel,
         // In family mode a red warning stays: the person it protects shouldn't be talked into removing it.
         onDismiss: familyBlocks(s, report) ? undefined : () => { dismissed.add(key); drawBanner(key, report); },
@@ -296,6 +301,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     reports.set(key, report);
     failures.delete(key);
     if (!report.notChecked) deps.onEvent?.({ type: 'checked', key, verdict: report.verdict, ...recapTags(report) });
+    if (opened && s.familyMode && report.verdict === 'high') deps.onFamilyEvent?.('opened', report);
     drawBanner(key, report);
     // Only mail the person opened: a stranger must not become "known" just by landing in the inbox.
     if (opened && s.senderHistory && !report.notChecked) await deps.rememberSender(report).catch(() => {});
@@ -491,6 +497,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
 
   async function guard(what: 'link' | 'reply', opts: DialogOptions, report?: Report): Promise<boolean> {
     const go = await confirmDialog(doc, opts);
+    if (!go && report && deps.settings().familyMode) deps.onFamilyEvent?.(what, report);
     if (!go) deps.onEvent?.({ type: 'stopped', what, ...(report ? { key: report.email.messageId ?? `${report.email.from?.address}|${report.email.date}|${report.email.subject}`, high: report.verdict === 'high' } : {}) });
     return go;
   }

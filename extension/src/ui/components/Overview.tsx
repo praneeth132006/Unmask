@@ -342,6 +342,7 @@ export function Overview({
   onOpenFinding,
   onOpenTab,
   canHighlight,
+  privateReports = false,
   simple = false,
 }: {
   simple?: boolean;
@@ -355,6 +356,8 @@ export function Overview({
   onOpenFinding: (f: Finding) => void;
   onOpenTab: (tab: TabId) => void;
   canHighlight: boolean;
+  /** The organisation doesn't allow reports to outside services. */
+  privateReports?: boolean;
 }) {
   const red = report.findings.filter((f) => f.points > 0 && f.severity !== 'info' && f.severity !== 'good');
   const good = report.findings.filter((f) => f.severity === 'good');
@@ -420,11 +423,11 @@ export function Overview({
       {!simple && (
         <details className="mt-3">
           <summary className="cursor-pointer select-none rounded-lg px-1 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">Report to others, or export</summary>
-          <RadarReport report={report} />
+          {!privateReports && <RadarReport report={report} />}
           {exportCard}
         </details>
       )}
-      <FeedbackCard report={report} />
+      <FeedbackCard report={report} copyOnly={privateReports} />
     </div>
   );
 }

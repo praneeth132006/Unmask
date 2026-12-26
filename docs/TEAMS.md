@@ -49,7 +49,7 @@ Senders that weren't signed, or that you've only heard from once or twice, are n
 
 Click **Export list**. Unmask saves `unmask-protection.json` to your Downloads folder.
 
-<img src="images/teams/teams-share.png" alt="Share with family or your team: Export list, Import list and Copy for IT admin buttons" width="376">
+<img src="images/teams/teams-share.png" alt="Share with family or your team: Export list and Import list buttons" width="376">
 
 ### Step 4. Import it on every other computer
 
@@ -71,7 +71,9 @@ For IT admins. Unmask installs by itself on every work browser, and the list app
 
 ### Step 1. Build the list
 
-The easiest way: install Unmask on your own computer, fill in the protection list as in [Path A, steps 1 and 2](#step-1-fill-in-the-protection-list), then click **Copy for IT admin**. That copies the list in the exact format Google Admin expects.
+The easiest way: install Unmask on your own computer, fill in the protection list as in [Path A, steps 1 and 2](#step-1-fill-in-the-protection-list), then open **For IT admins: save as a policy** and pick your console: Google Admin, Windows registry, Intune, Mac or Firefox. You get a ready-made file.
+
+Examples of each file are in [docs/templates](https://github.com/praneeth132006/Unmask/tree/main/docs/templates). Every one is read back by an automatic test, so the format is right; they haven't been run in each vendor's console.
 
 To write it by hand instead, it looks like this:
 
@@ -94,7 +96,7 @@ To write it by hand instead, it looks like this:
 - **contacts:** people scammers impersonate, with every address they really use. The CEO, finance, HR.
 - **trusted:** your own domain and close vendors.
 
-Invalid entries (a company with no domain, a malformed address) are skipped.
+Invalid entries (a company with no domain, a malformed address) are skipped, and Unmask's Settings say which and why. The limits are 100 companies, 200 people and 500 trusted senders.
 
 ### Step 2. Install it and push the list
 
@@ -108,7 +110,7 @@ Do the part for your console.
 3. On the left, pick the organisational unit (for example, the whole company).
 4. Click the yellow **+** at the bottom right → **Add Chrome app or extension by ID**, paste `bcogajaabcenbcbfbcgfjmccjdlfklcc`, and choose **From the Chrome Web Store**.
 5. Set **Installation policy** to **Force install + pin to browser toolbar**.
-6. In **Policy for extensions** on the right, paste what **Copy for IT admin** gave you. It looks like this:
+6. In **Policy for extensions** on the right, paste the contents of `google-admin.json`. It looks like this:
 
    ```json
    { "protectionList": { "Value": { "label": "Acme IT", "brands": [], "contacts": [], "trusted": ["acme.com"] } } }
@@ -190,7 +192,7 @@ On any work computer:
 
 <img src="images/teams/teams-org-list.png" alt="From “Acme IT”: set by your IT administrator for everyone. Acme Payroll, HDFC Bank, Priya Menon (CEO) and trusted acme.com" width="376">
 
-Employees can't change or remove these entries. They can still add their own below them.
+Employees can't change or remove these entries. They can still add their own below them, but an entry with the same name as one of yours isn't used: only the addresses you gave count.
 
 ### Step 4. What employees see
 
@@ -215,6 +217,49 @@ Unmask is not in the middle: reports go from your mail system to your admin cons
 
 Edit the policy in the same place and save. Browsers pick up the change by themselves, usually within a few hours.
 
+## Fix settings for everyone
+
+These policies go in the same place as `protectionList`. All are optional.
+
+| Policy | What it does |
+|---|---|
+| `settings` | `true` or `false` for any of `gmailBanner`, `clickProtection`, `inboxBadges`, `peekButtons`, `scanInbox`, `loginGuard`, `senderHistory`, `scamRadar`, `autoDomainAge`, `domainIntel`, `ipIntel`, `simpleMode`, `largeText`, `onDeviceAi`. Employees see "Set by your organisation" and can't change it. `loginGuard` also needs the browser permission to read all sites. |
+| `hidePublicReports` | `true` hides the buttons that report to GitHub, APWG, Netcraft, PhishTank and Google. |
+| `disabledServices` | Hides lookup buttons. Any of `virustotal`, `urlscan`, `hybrid`, `abusech`, `phishtank`, `trace`. |
+| `helpText`, `helpUrl` | A line on every warning, and a **Get help** link: "Forward it to security@acme.com". |
+| `skipWelcome` | `true` stops the one-time welcome tab. |
+
+**Send nothing outside at all:**
+
+```json
+{
+  "settings": { "scamRadar": false, "autoDomainAge": false, "domainIntel": false, "ipIntel": false },
+  "hidePublicReports": true,
+  "disabledServices": ["virustotal", "urlscan", "hybrid", "abusech", "phishtank", "trace"]
+}
+```
+
+The [data protection sheet](TRUST.md) lists every outside request and what is stored.
+
+## Phones and desktop apps
+
+Browser extensions only run in browsers. For the rest there are two add-ins, both **previews**: they are built and tested automatically, but not yet published or tried in many real accounts.
+
+- **Outlook on Windows, Mac, iPhone and Android:** Microsoft 365 admin center → **Settings → Integrated apps → Upload custom apps**, and give the address `https://praneeth132006.github.io/Unmask/outlook/manifest.xml`. Assign it to a test group first. It can take a day to appear. See the [Outlook add-in guide](OUTLOOK_ADDIN.md).
+- **Gmail apps on Android and iPhone:** publish the add-on privately inside your own Google Workspace domain. See the [Gmail add-on guide](GMAIL_ADDON.md).
+
+**Your protection list doesn't reach these two add-ins yet.** They do every other check.
+
+## Try it first, and how to undo it
+
+1. **Pilot:** install it for about ten people from different teams for two weeks. Ask them to note every wrong warning.
+2. **Tune:** add the senders that caused wrong warnings to `trusted`, or [report them](https://github.com/praneeth132006/Unmask/issues/new/choose).
+3. **Roll out** one organisational unit at a time.
+4. **Stop at once:** remove Unmask from the force-install list, or set its `installation_mode` to `blocked`. Browsers remove it at their next policy update, and everything it stored goes with it.
+5. **Stay on one version:** host a signed package from the [releases page](https://github.com/praneeth132006/Unmask/releases) yourself and point the force-install list at it.
+
+**For your help desk:** a red banner means don't click, don't reply, report it. Unmask never deletes or blocks an email. "Not checked" means just that, not "safe".
+
 ## Turn off the welcome tab
 
 Unmask opens a one-time welcome tab on install. To stop that on managed browsers, set the policy `skipWelcome` to `true` next to `protectionList`, in the same place (Google Admin's *Policy for extensions* box, the registry, Intune, a Mac profile or Firefox's `policies.json`).
@@ -236,8 +281,8 @@ See [Limits & costs](LIMITS_AND_COSTS.md) for each service.
 
 **Does it cost anything for a company?** No. Unmask is free and MIT-licensed for everyone.
 
-**Can employees turn it off?** If you force-install it, they can't remove it. They can change their own settings in Unmask.
+**Can employees turn it off?** If you force-install it, they can't remove it. They can change their own settings, except those you [fix by policy](#fix-settings-for-everyone).
 
-**Does it work in Outlook?** Yes, in Outlook on the web (outlook.office.com and outlook.live.com). Not in the Outlook desktop app.
+**Does it work in Outlook?** Yes, in Outlook on the web (outlook.office.com and outlook.live.com). The desktop and phone apps need the [preview add-in](#phones-and-desktop-apps). In a shared or delegated mailbox open in the browser, Unmask works as in your own.
 
 **Something's wrong, or a real email got a warning?** [Open an issue](https://github.com/praneeth132006/Unmask/issues/new/choose). There's a template for wrong verdicts.

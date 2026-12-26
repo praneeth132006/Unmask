@@ -37,7 +37,7 @@ Unmask is a browser extension that analyses emails for signs of phishing. It is 
 | The sender's domain name | dns.google (Google Public DNS over HTTPS), to read its MX, A, AAAA, SPF, DMARC and BIMI records | Automatically when an email is analysed in the panel, unless you turn off "Check certificate history and mail records" (in Firefox: only after you turn it on) |
 | The IP address of the server that delivered the email to your provider (read from the email's delivery path; never your own IP) | dns.google, for its reverse DNS name and its network owner (Team Cymru's public IP-to-ASN DNS zone) | Only if you turn on "Check who runs the sending server" in Settings. Off by default |
 | The DNS name of each DKIM signing key in the email (e.g. `s1._domainkey.example.com`) | dns.google, to fetch the public key and verify the signature on your computer | Automatically when an email is analysed in the panel, unless you turn off "Check certificate history and mail records" (in Firefox: only after you turn it on) |
-| A request to the link itself (no cookies, never opened in a tab) | The link's website, and each site it redirects to | Only when you click **Trace redirects** (built-in tracing). The sites see your IP address, as with any visit |
+| A request to the link itself (no cookies, never opened in a tab) | The link's website, and each site it redirects to | Only when you click **Trace redirects** (built-in tracing). The sites see your IP address, as with any visit. If the link holds your address or a code that may stand for you, Unmask asks first and can leave it out |
 | One link's URL | Your own trace server | Only if you chose **My own server** in Settings and click **Trace redirects** |
 | Your API key, to check it works | The service the key belongs to: VirusTotal, urlscan.io, Hybrid Analysis or abuse.ch | When you click **Save & test** while setting up a key |
 | One link's URL | urlscan.io, using your API key, as a **private** scan that only your key can see (never public, never shared with urlscan's partners) | Only when you click **Sandbox scan** on that link |
@@ -46,8 +46,8 @@ Unmask is a browser extension that analyses emails for signs of phishing. It is 
 | One link's full URL | PhishTank (checkurl.phishtank.com), and URLhaus (urlhaus-api.abuse.ch) if you added an abuse.ch key | Only when you click **Phishing lists** on that link |
 | An attachment's SHA-256 hash | VirusTotal, using your API key | Only when you click **Check on VirusTotal** |
 | An attachment's SHA-256 hash | Hybrid Analysis (www.hybrid-analysis.com) or MalwareBazaar (mb-api.abuse.ch), using your own key | Only when you click that service's button on the **Documents** tab. |
-| The verdict, the score, the ids of the checks that fired and the Unmask version; the sender's domain only if you tick it | GitHub (github.com), in a new tab with the "Wrong verdict" form filled in. GitHub receives these details when the page opens; they become public only if you submit the form under your own account | Only when you click **No, it got this wrong** and then **Open a GitHub issue** (or copy the text yourself) |
-| One-way fingerprints of a risky email (codes made from its link domains, sender domain, attachment hashes, subject shape and layout), and the brand it faked | GitHub (github.com), in a new tab with the report filled in. GitHub receives the codes when the page opens; they become public, with your GitHub name, if you press Submit | Only when you click **Report this scam**. The codes don't show a website's name, but someone who already suspects a website can test whether its code is there |
+| The verdict, the score, the ids of the checks that fired and the Unmask version; the sender's domain only if you tick it | GitHub (github.com), in a new tab with the "Wrong verdict" form filled in. GitHub receives these details when the page opens; they become public only if you submit the form under your own account | Only when you click **No, it got this wrong** and then **Report on GitHub** (or copy the text yourself) |
+| One-way fingerprints of a risky email (codes made from its link domains, sender domain, attachment hashes, subject shape and layout), and the brand it faked | GitHub (github.com), in a new tab with the report filled in. GitHub receives the codes when the page opens; they become public, with your GitHub name, if you press Submit | Only when you click **Report on GitHub** under *Warn other Unmask users*. The codes don't show a website's name, but someone who already suspects a website can test whether its code is there |
 | A link to a Google Doc, Sheet, Slides or Drive file | Google (docs.google.com, drive.google.com), anonymously: no cookies, not signed in as you | Only when you click **Look inside** and allow access. The shared copy is downloaded and read on your computer. |
 
 **Unmask never uploads a file anywhere.** Files are read on your computer; only their hashes are ever sent, and only when you click.
@@ -64,15 +64,20 @@ These third-party services have their own privacy policies:
 | Recent results | For the last 1,000 conversations: the conversation's id, the verdict, up to three reasons and the risky links | Settings → Privacy → **Delete what it remembers** |
 | Weekly counts | Numbers, imitated brand names and kinds of trick, for two years | Settings → Privacy → **Delete what it remembers** |
 | Your protection list, family helper and PIN fingerprint | What you entered | Settings |
+| Answers from public registries | A website's age, certificates and mail records, for up to 30 days, so the same question isn't asked again | Settings → Privacy → **Delete what it remembers** |
+| Family log | In family mode only: the last 50 times a High risk email was opened or a risky click or reply was stopped, with the sender's address and the date | Settings → Privacy → **Delete what it remembers** |
+| Websites you trusted, wrong PIN tries, the helper's phone number | What you entered or clicked | Settings → Privacy → **Delete everything** |
 | Report details | The analyst name and organisation you typed for reports | Settings → Privacy → **Delete what it remembers** |
 
 **Delete everything** in the same place clears all of it at once, and so does removing the extension.
+
+In a **private (incognito) window**, if you allow Unmask there, it checks emails but adds nothing to these lists.
 
 ## The add-ins, the command-line tool and the website
 
 - **Outlook add-in.** The open email is read and checked in the add-in's own pane. The pane itself loads from `praneeth132006.github.io` and Microsoft's Office library from `appsforoffice.microsoft.com`; neither receives the email.
 - **Gmail add-on.** Runs in Google Apps Script inside your Google account. It makes no outside requests and logs no errors to the publisher.
-- **Command-line tool.** Checks files on your computer and makes no network requests.
+- **Command-line tool.** Checks files on your computer without the network. Only `unmask domain` goes online: it sends the domain you type to dns.google.
 - **Website.** *Try it live* and *Check a message* run in your browser. *Is your domain spoofable?* sends the domain you type to dns.google. A message shared to the installed page from another app is handed over on your phone and never sent.
 
 ## The redirect-trace backend

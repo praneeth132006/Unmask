@@ -59,6 +59,78 @@
       "title": "Don't open the welcome page after install",
       "description": "Set to true to stop Unmask opening its one-time welcome tab when it is installed by policy.",
       "type": "boolean"
+    },
+    "settings": {
+      "title": "Settings nobody can change",
+      "description": "true or false for each. Leave out what people may choose. See docs/TEAMS.md.",
+      "type": "object",
+      "properties": {
+        "gmailBanner": {
+          "type": "boolean"
+        },
+        "inboxBadges": {
+          "type": "boolean"
+        },
+        "clickProtection": {
+          "type": "boolean"
+        },
+        "peekButtons": {
+          "type": "boolean"
+        },
+        "scanInbox": {
+          "type": "boolean"
+        },
+        "loginGuard": {
+          "type": "boolean"
+        },
+        "senderHistory": {
+          "type": "boolean"
+        },
+        "scamRadar": {
+          "type": "boolean"
+        },
+        "autoDomainAge": {
+          "type": "boolean"
+        },
+        "domainIntel": {
+          "type": "boolean"
+        },
+        "ipIntel": {
+          "type": "boolean"
+        },
+        "simpleMode": {
+          "type": "boolean"
+        },
+        "largeText": {
+          "type": "boolean"
+        },
+        "onDeviceAi": {
+          "type": "boolean"
+        }
+      }
+    },
+    "hidePublicReports": {
+      "title": "Hide the buttons that report to outside services",
+      "description": "Hides GitHub, APWG, Netcraft, PhishTank and Google Safe Browsing reports.",
+      "type": "boolean"
+    },
+    "disabledServices": {
+      "title": "Lookup services to hide",
+      "description": "Any of: virustotal, urlscan, hybrid, abusech, phishtank, trace.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "helpText": {
+      "title": "What to do, shown on every warning",
+      "description": "For example: Forward it to security@acme.com. Up to 200 characters.",
+      "type": "string"
+    },
+    "helpUrl": {
+      "title": "Address behind the Get help link on warnings",
+      "description": "https:// or mailto:",
+      "type": "string"
     }
   }
 }

@@ -25,6 +25,7 @@ import { loadHistory, rememberSender } from '../lib/historyStore';
 import { loadProtection } from '../lib/protectionStore';
 import { loadRadar } from '../lib/radarStore';
 import { decodeImageInBrowser } from '../lib/imageDecode';
+import { cachedLookup } from '../lib/lookupCache';
 import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, SAVE_FAILED, type Settings } from '../lib/settings';
 import type { HighlightTarget } from '../lib/highlight';
 import { brandOwningDomain, FREE_MAIL_DOMAINS } from '../analyzers/brands';
@@ -120,7 +121,7 @@ export function App() {
       if (!domain) return;
       setDomainAge({ status: 'loading' });
       try {
-        const age = await lookupDomainAge(domain);
+        const age = await cachedLookup('age', domain, () => lookupDomainAge(domain), (a) => (a.ageDays !== null && a.ageDays !== undefined && a.ageDays < 90 ? 1 : 30));
         if (run !== runId.current) return;
         setDomainAge({ status: 'done', value: age });
         // Big providers and known brands are obviously old; don't clutter the report.
@@ -150,10 +151,10 @@ export function App() {
       const found: Finding[] = [];
       const jobs: Promise<void>[] = [];
       if (!senderKnown) {
-        jobs.push(lookupCerts(sender).then((c) => { value.cert = c; found.push(...certFindings(c, 'sender')); }));
-        jobs.push(lookupMailRecords(sender).then((m) => { value.mail = m; found.push(...mailRecordFindings(m), ...postureFindings(m, r.auth.dmarc)); }));
+        jobs.push(cachedLookup('certs', sender, () => lookupCerts(sender), () => 7).then((c) => { value.cert = c; found.push(...certFindings(c, 'sender')); }));
+        jobs.push(cachedLookup('mail', sender, () => lookupMailRecords(sender), () => 7).then((m) => { value.mail = m; found.push(...mailRecordFindings(m), ...postureFindings(m, r.auth.dmarc)); }));
       }
-      for (const d of linkDomains) jobs.push(lookupCerts(d).then((c) => void found.push(...certFindings(c, 'link'))));
+      for (const d of linkDomains) jobs.push(cachedLookup('certs', d, () => lookupCerts(d), () => 7).then((c) => void found.push(...certFindings(c, 'link'))));
       const results = await Promise.allSettled(jobs);
       if (run !== runId.current) return;
       const failed = results.filter((x): x is PromiseRejectedResult => x.status === 'rejected');
@@ -653,6 +654,7 @@ export function App() {
                       {settings.onDeviceAi && <AiCard report={report} onFindings={onFindings} />}
                       <Overview
                         report={report}
+                        privateReports={settings.org?.hidePublicReports}
                         canHighlight={canHighlight}
                         onHoverFinding={onHoverFinding}
                         onOpenFinding={onOpenFinding}
@@ -664,6 +666,7 @@ export function App() {
                         exportCard={
                           <ReportCard
                             report={report}
+                            privateReports={settings.org?.hidePublicReports}
                             raw={raw}
                             gmailAccount={currentMessage && gmail.app === 'gmail' ? (gmail.state?.accountIndex ?? '0') : null}
                             onReportInGmail={currentMessage && gmail.app === 'gmail' ? () => gmail.reportPhishing(currentMessage) : undefined}

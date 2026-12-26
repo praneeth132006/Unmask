@@ -32,7 +32,7 @@ describe('organisation protection list', () => {
     managed = { protectionList: { label: 'Acme IT', brands: [{ name: 'Acme Payroll', domains: ['acmepay.com'] }], contacts: [], trusted: ['acme.com'] } };
     const merged = await store.loadProtection();
     expect(merged.brands.map((b) => b.name)).toEqual(['Acme Payroll']);
-    expect(merged.trusted).toEqual(['me@home.org', 'acme.com']);
+    expect(merged.trusted).toEqual(['acme.com', 'me@home.org']);
     expect((await store.loadOwnProtection()).trusted).toEqual(['me@home.org']);
     expect((await store.loadManagedProtection()).label).toBe('Acme IT');
   });

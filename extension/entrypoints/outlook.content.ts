@@ -8,7 +8,9 @@ import { loadHistory, rememberSender } from '../src/lib/historyStore';
 import { loadProtection, PROTECTION_KEY } from '../src/lib/protectionStore';
 import { loadRadar } from '../src/lib/radarStore';
 import { previewLink } from '../src/lib/previewClient';
-import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, type Settings } from '../src/lib/settings';
+import { DEFAULT_SETTINGS, loadSettings, serviceOff, SETTINGS_KEY, type Settings } from '../src/lib/settings';
+import { isPrivateWindow } from '../src/lib/privateWindow';
+import { logFamilyEvent } from '../src/lib/familyLog';
 import { startProtection } from '../src/lib/gmailProtect';
 import { buildOutlookRaw, OUTLOOK_SITE, readOutlookState, reportInOutlook } from '../src/lib/outlookDom';
 import type { StoredVerdict } from '../src/lib/protect';
@@ -57,18 +59,20 @@ export default defineContentScript({
       loadRadar,
       rememberSender,
       loadVerdicts: async () => ((await browser.storage.local.get(VERDICTS_KEY))[VERDICTS_KEY] as Record<string, StoredVerdict> | undefined) ?? {},
-      saveVerdicts: (v) => browser.storage.local.set({ [VERDICTS_KEY]: v }),
+      // A private window leaves nothing behind in the normal profile.
+      saveVerdicts: (v) => (isPrivateWindow() ? Promise.resolve() : browser.storage.local.set({ [VERDICTS_KEY]: v })),
       openPanel: () => void browser.runtime.sendMessage({ type: 'unmask:open-panel' } satisfies OpenPanelRequest).catch(() => {}),
       previewLink,
-      canPreview: () => Boolean(settings.urlscanApiKey),
+      canPreview: () => Boolean(settings.urlscanApiKey) && !serviceOff(settings, 'urlscan'),
       onEvent: (e) => void recordStat(e),
+      onFamilyEvent: (what, report) => { if (!isPrivateWindow()) void logFamilyEvent(what, report); },
     });
     const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area === 'local' && changes[SETTINGS_KEY]) {
-        settings = { ...DEFAULT_SETTINGS, ...(changes[SETTINGS_KEY].newValue as Partial<Settings>) };
-        void protection.scan();
+      const managed = area === 'managed';
+      if (managed || (area === 'local' && changes[SETTINGS_KEY])) {
+        void loadSettings().then((now) => { settings = now; void protection.scan(); });
       }
-      if (area === 'local' && changes[PROTECTION_KEY]) protection.recheck();
+      if (managed || (area === 'local' && changes[PROTECTION_KEY])) protection.recheck();
     };
     void loadSettings().then((s) => {
       settings = s;

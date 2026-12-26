@@ -75,6 +75,57 @@ export function mergeProtection(a: ProtectionList, b: ProtectionList): Protectio
   return sanitizeProtection({ version: 1, label: a.label ?? b.label, brands, contacts, trusted: [...a.trusted, ...b.trusted] });
 }
 
+/**
+ * The organisation's list on top of the user's own. A company or person the organisation named keeps only the
+ * addresses it gave: otherwise an employee tricked into "adding" the boss's new address would switch the warning
+ * off. Its entries also come first, so a long personal list can't push them out.
+ */
+export function withManaged(own: ProtectionList, managed: ProtectionList): ProtectionList {
+  const o = withoutManaged(own, managed);
+  return {
+    version: 1,
+    ...(own.label ?? managed.label ? { label: own.label ?? managed.label } : {}),
+    brands: [...managed.brands, ...o.brands],
+    contacts: [...managed.contacts, ...o.contacts],
+    trusted: [...new Set([...managed.trusted, ...o.trusted])],
+  };
+}
+
+/** The user's own entries, less those the organisation already set. */
+export function withoutManaged(own: ProtectionList, managed: ProtectionList): ProtectionList {
+  const brands = new Set(managed.brands.map((b) => foldText(b.name)));
+  const people = new Set(managed.contacts.map((c) => normalizeName(c.name)));
+  return { ...own, brands: own.brands.filter((b) => !brands.has(foldText(b.name))), contacts: own.contacts.filter((c) => !people.has(normalizeName(c.name))) };
+}
+
+/** What in a list can't be used, in words its author can act on. */
+export function protectionProblems(input: unknown): string[] {
+  if (input === undefined || input === null) return [];
+  if (typeof input !== 'object' || Array.isArray(input)) return ['The list couldn’t be read: it isn’t valid JSON.'];
+  const o = input as Record<string, unknown>;
+  const used = sanitizeProtection(input);
+  const out: string[] = [];
+  for (const [key, field, what, max] of [['brands', 'domains', 'domain', 100], ['contacts', 'addresses', 'email address', 200]] as const) {
+    if (o[key] !== undefined && !Array.isArray(o[key])) { out.push(`“${key}” must be a list.`); continue; }
+    const given = (o[key] ?? []) as Record<string, unknown>[];
+    for (const e of given.slice(0, max)) {
+      const one = sanitizeProtection({ [key]: [e] })[key];
+      const name = clean(e?.name) || 'An entry without a name';
+      if (!one.length) out.push(`${name} was skipped: it needs a name and “${field}”, a list with at least one valid ${what}.`);
+    }
+    if (given.length > max) out.push(`Only the first ${max} of ${given.length} ${key} are used.`);
+  }
+  if (o.trusted !== undefined && !Array.isArray(o.trusted)) out.push('“trusted” must be a list.');
+  else {
+    const given = (o.trusted ?? []) as unknown[];
+    const bad = given.map((t) => clean(String(t)).toLowerCase()).filter((t) => !EMAIL.test(t) && !DOMAIN.test(t));
+    if (bad.length) out.push(`Not an address or domain: ${bad.slice(0, 5).join(', ')}.`);
+    if (given.length > 500) out.push(`Only the first 500 of ${given.length} trusted senders are used.`);
+  }
+  if (!out.length && !used.brands.length && !used.contacts.length && !used.trusted.length) out.push('The list is empty.');
+  return out;
+}
+
 const GENERIC_WORDS = new Set(['national', 'correos', 'banque', 'credit', 'american', 'british', 'canadian', 'australian', 'european', 'general', 'international', 'insurance', 'central', 'federal', 'university', 'college', 'building', 'express', 'digital', 'services', 'company']);
 
 /** A protected brand as a Brand, so the look-alike detector can watch for it. */

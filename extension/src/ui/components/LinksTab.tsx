@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Finding, LinkInfo, Report } from '../../core/types';
-import type { Settings } from '../../lib/settings';
+import { serviceOff, type Settings } from '../../lib/settings';
 import { landingFindings } from '../../analyzers/landing';
+import { personalPart, withoutPersonalPart } from '../../lib/personalLink';
 import { hasTracePermission, requestTracePermission, traceBuiltinFromPanel, traceRedirects, type TraceResult } from '../../integrations/trace';
 import { fetchScreenshot, scanUrl, urlscanFindings, UrlscanPending, type UrlscanResult } from '../../integrations/urlscan';
 import { lookupUrl, scanUrlNow, vtFindings, type VtResult } from '../../integrations/virustotal';
@@ -62,7 +63,9 @@ function LinkCard({
 }) {
   const [state, setState] = useState<LinkState>({});
   const [setup, setSetup] = useState<Action | null>(null);
-  const [askTrace, setAskTrace] = useState(false);
+  const [askTrace, setAskTrace] = useState<string | null>(null);
+  /** Asked before a visit that would tell the sender who is looking. */
+  const [askPersonal, setAskPersonal] = useState<'trace' | 'urlscan' | null>(null);
   const [confirmVt, setConfirmVt] = useState(false);
   const [abuseSetup, setAbuseSetup] = useState(false);
   /** A scan that is still running on urlscan.io: show its report link instead of an error. */
@@ -105,10 +108,10 @@ function LinkCard({
     report(hits.flatMap((h) => intelFindings(`feed-${index}-${h.source}`, link.host || 'this link', h, 'links')).filter((f) => f.points > 0));
   };
 
-  const doTrace = async (s: Settings) => {
+  const doTrace = async (s: Settings, url: string) => {
     set({ trace: { status: 'loading' } });
     try {
-      const value = s.traceMode === 'server' ? await traceRedirects(s.backendUrl, target) : await traceBuiltinFromPanel(target);
+      const value = s.traceMode === 'server' ? await traceRedirects(s.backendUrl, url) : await traceBuiltinFromPanel(url);
       set({ trace: { status: 'done', value } });
       onTraced?.(link.resolved, [...new Set([...value.hops.map((h) => h.url), value.finalUrl])].filter((u) => u && u !== target));
       report(landingFindings(index, value.landing));
@@ -119,17 +122,21 @@ function LinkCard({
 
   /** Called straight from the click so Chrome can show its permission prompt. */
   const allowAndTrace = async () => {
+    const url = askTrace ?? target;
     const granted = await requestTracePermission();
-    setAskTrace(false);
-    if (granted) void doTrace(settings);
+    setAskTrace(null);
+    if (granted) void doTrace(settings, url);
     else set({ trace: { status: 'error', error: 'Permission not granted. Tracing needs it to contact the link’s website in the background. You can still use Sandbox scan.' } });
   };
 
-  const run = async (action: Action, s: Settings = settings) => {
+  const run = async (action: Action, s: Settings = settings, url?: string) => {
+    if (!url && action !== 'vt' && personalPart(target)) return setAskPersonal(action);
+    url ??= target;
+    setAskPersonal(null);
     if (action === 'trace' && s.traceMode !== 'server') {
       setSetup(null);
-      if (await hasTracePermission()) void doTrace(s);
-      else setAskTrace(true);
+      if (await hasTracePermission()) void doTrace(s, url);
+      else setAskTrace(url);
       return;
     }
     if (!s[NEEDS[action].field]) {
@@ -138,12 +145,12 @@ function LinkCard({
     }
     setSetup(null);
     if (action === 'trace') {
-      void doTrace(s);
+      void doTrace(s, url);
     } else if (action === 'urlscan') {
       setUrlscanPending(null);
       set({ urlscan: { status: 'loading', message: 'Submitting…' } });
       try {
-        const value = await scanUrl(s.urlscanApiKey, target, (message) => set({ urlscan: { status: 'loading', message } }));
+        const value = await scanUrl(s.urlscanApiKey, url, (message) => set({ urlscan: { status: 'loading', message } }));
         set({ urlscan: { status: 'done', value } });
         if (value.finalUrl && value.finalUrl !== target) onTraced?.(link.resolved, [value.finalUrl]);
         report(urlscanFindings(`urlscan-${index}`, value));
@@ -214,18 +221,30 @@ function LinkCard({
 
       {canScan && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <Button onClick={() => void run('urlscan')} disabled={state.urlscan?.status === 'loading'} title="Open the link in urlscan.io's sandbox browser and take a screenshot">
+          {!serviceOff(settings, 'urlscan') && <Button onClick={() => void run('urlscan')} disabled={state.urlscan?.status === 'loading'} title="Open the link in urlscan.io's sandbox browser and take a screenshot">
             {state.urlscan?.status === 'loading' ? <Spinner /> : <Icon name="eye" className="h-3.5 w-3.5" />} Sandbox scan
-          </Button>
-          <Button onClick={() => void run('vt')} disabled={state.vt?.status === 'loading'} title="Look up this URL on VirusTotal">
+          </Button>}
+          {!serviceOff(settings, 'virustotal') && <Button onClick={() => void run('vt')} disabled={state.vt?.status === 'loading'} title="Look up this URL on VirusTotal">
             {state.vt?.status === 'loading' ? <Spinner /> : <Icon name="shield" className="h-3.5 w-3.5" />} VirusTotal
-          </Button>
-          <Button onClick={() => void checkLists()} disabled={state.lists?.status === 'loading'} title="Look the link up on PhishTank (and URLhaus with a free abuse.ch key). Only the link is sent.">
+          </Button>}
+          {!serviceOff(settings, 'phishtank') && <Button onClick={() => void checkLists()} disabled={state.lists?.status === 'loading'} title="Look the link up on PhishTank (and URLhaus with a free abuse.ch key). Only the link is sent.">
             {state.lists?.status === 'loading' ? <Spinner /> : <Icon name="flag" className="h-3.5 w-3.5" />} Phishing lists
-          </Button>
-          <Button onClick={() => void run('trace')} disabled={state.trace?.status === 'loading'} title="Follow the link's redirects without opening it">
+          </Button>}
+          {!serviceOff(settings, 'trace') && <Button onClick={() => void run('trace')} disabled={state.trace?.status === 'loading'} title="Follow the link's redirects without opening it">
             {state.trace?.status === 'loading' ? <Spinner /> : <Icon name="chevron" className="h-3.5 w-3.5" />} Trace redirects
-          </Button>
+          </Button>}
+        </div>
+      )}
+
+      {askPersonal && (
+        <div className="mt-3 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-soft)] p-3 text-xs" role="group" aria-label="This link points at you">
+          <p className="font-semibold text-[var(--text)]">{personalPart(target) === 'address' ? 'This link contains an email address.' : 'This link contains a code that may stand for you.'}</p>
+          <p className="mt-1 text-[var(--text-2)]">Visiting it, even from a scanner, can tell the sender that you read their email. Without the {personalPart(target) === 'address' ? 'address' : 'code'} they learn nothing, but the link may lead somewhere else.</p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <Button variant="primary" onClick={() => void run(askPersonal, settings, withoutPersonalPart(target))}>{askPersonal === 'trace' ? 'Trace' : 'Scan'} without it</Button>
+            <Button onClick={() => void run(askPersonal, settings, target)}>Use the full link</Button>
+            <Button variant="ghost" onClick={() => setAskPersonal(null)}>Cancel</Button>
+          </div>
         </div>
       )}
 
@@ -233,13 +252,13 @@ function LinkCard({
         <div className="mt-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3 text-xs">
           <div className="flex items-start justify-between gap-2">
             <div className="text-[13px] font-semibold text-[var(--text)]">Trace redirects inside Unmask</div>
-            <button type="button" onClick={() => setAskTrace(false)} className="rounded p-0.5 text-[var(--text-3)] hover:text-[var(--text)]" aria-label="Close">
+            <button type="button" onClick={() => setAskTrace(null)} className="rounded p-0.5 text-[var(--text-3)] hover:text-[var(--text)]" aria-label="Close">
               <Icon name="close" className="h-3.5 w-3.5" />
             </button>
           </div>
           <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[var(--text-2)]">
             <li>Unmask follows the link in the background: nothing opens in a tab, no page code runs, and no cookies or logins are sent.</li>
-            <li>The link’s website will see your IP address, as with any visit. For full anonymity use <strong>Sandbox scan</strong>.</li>
+            <li>The link’s website will see your IP address, as with any visit. With <strong>Sandbox scan</strong> it sees urlscan.io’s address instead.</li>
             <li>Chrome will ask once for permission to contact websites in the background.</li>
           </ul>
           <Button variant="primary" className="mt-2.5" onClick={() => void allowAndTrace()}>

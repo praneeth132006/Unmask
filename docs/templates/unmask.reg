@@ -1,0 +1,17 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\bcogajaabcenbcbfbcgfjmccjdlfklcc\policy]
+"protectionList"="{\"label\":\"Acme IT\",\"brands\":[{\"name\":\"Acme Payroll\",\"domains\":[\"acmepayroll.com\"]}],\"contacts\":[{\"name\":\"Zo\\u00eb \\u201cZ\\u201d O'Neil & Co\",\"addresses\":[\"zoe@acme.com\"]}],\"trusted\":[\"acme.com\"]}"
+"settings"="{\"gmailBanner\":true,\"clickProtection\":true}"
+"hidePublicReports"=dword:00000001
+"helpText"="Forward it to security@acme.com, then delete it."
+"helpUrl"="mailto:security@acme.com"
+"skipWelcome"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\bcogajaabcenbcbfbcgfjmccjdlfklcc\policy]
+"protectionList"="{\"label\":\"Acme IT\",\"brands\":[{\"name\":\"Acme Payroll\",\"domains\":[\"acmepayroll.com\"]}],\"contacts\":[{\"name\":\"Zo\\u00eb \\u201cZ\\u201d O'Neil & Co\",\"addresses\":[\"zoe@acme.com\"]}],\"trusted\":[\"acme.com\"]}"
+"settings"="{\"gmailBanner\":true,\"clickProtection\":true}"
+"hidePublicReports"=dword:00000001
+"helpText"="Forward it to security@acme.com, then delete it."
+"helpUrl"="mailto:security@acme.com"
+"skipWelcome"=dword:00000001

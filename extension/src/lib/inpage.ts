@@ -88,6 +88,8 @@ export interface BannerOptions {
   label?: string;
   /** "Ask Sam": writes to the person the user trusts. */
   ask?: { label: string; href: string };
+  /** What the organisation wants people to do, e.g. "Forward it to security@acme.com". */
+  org?: { text: string; url: string };
   onOpenPanel?: () => void;
   onDismiss?: () => void;
 }
@@ -116,6 +118,17 @@ export function createBanner(doc: Document, opts: BannerOptions): HTMLElement {
   const headline = opts.headline ? [el(doc, 'div', { className: 'h', text: opts.headline })] : [];
   const list = el(doc, 'ul', {}, ...opts.reasons.map((r) => el(doc, 'li', { text: r })));
   const what = opts.action ? [el(doc, 'p', { className: 'w' }, el(doc, 'strong', { text: 'What to do: ' }), doc.createTextNode(opts.action))] : [];
+  if (opts.org?.text) {
+    const p = el(doc, 'p', { className: 'w', text: opts.org.text });
+    if (opts.org.url) {
+      const a = el(doc, 'a', { text: 'Get help' });
+      a.href = opts.org.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      p.append(' ', a);
+    }
+    what.push(p);
+  }
   const actions = el(doc, 'div', { className: 'a' });
   if (opts.ask) {
     const a = el(doc, 'a', { text: opts.ask.label });

@@ -3,7 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { PEEK_KEY, type PendingPeek } from '../src/lib/messages';
 import type { AnalyzeRequest, AnalyzeResponse, BackgroundFetchRequest, BackgroundFetchResponse, OpenPanelRequest, PreviewLinkRequest, PreviewLinkResponse, TraceRequest, TraceResponse } from '../src/lib/messages';
-import { loadSettings, SETTINGS_KEY } from '../src/lib/settings';
+import { loadSettings, serviceOff, SETTINGS_KEY } from '../src/lib/settings';
 import { syncLoginGuard } from '../src/lib/loginGuardSetup';
 import { fetchScreenshot, scanUrl, UrlscanPending } from '../src/integrations/urlscan';
 import { isOutlookUrl } from '../src/lib/outlookDom';
@@ -115,7 +115,7 @@ export default defineBackground(() => {
   // "Warn on fake sign-in pages anywhere": the content script is registered only while it's on.
   const syncGuard = () => void loadSettings().then((st) => syncLoginGuard(st.loginGuard));
   syncGuard();
-  browser.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[SETTINGS_KEY]) syncGuard(); });
+  browser.storage.onChanged.addListener((changes, area) => { if (area === 'managed' || (area === 'local' && changes[SETTINGS_KEY])) syncGuard(); });
   browser.permissions.onRemoved?.addListener(syncGuard);
 
   // "Preview safely" in the click warning: a private urlscan.io scan, run here so the key never reaches the mail page.
@@ -126,7 +126,9 @@ export default defineBackground(() => {
       return;
     }
     void (async (): Promise<PreviewLinkResponse> => {
-      const { urlscanApiKey } = await loadSettings();
+      const st = await loadSettings();
+      const { urlscanApiKey } = st;
+      if (serviceOff(st, 'urlscan')) return { ok: false, error: 'Your organisation has turned off previews.' };
       if (!urlscanApiKey) return { ok: false, error: 'Add a free urlscan.io key in Unmask Settings to preview links.' };
       try {
         const r = await scanUrl(urlscanApiKey, req.url);

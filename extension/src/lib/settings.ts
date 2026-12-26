@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { loadPolicy, type DisableableService, type Lockable, type OrgPolicy } from './policy';
 
 export interface Settings {
   /** Free key from virustotal.com → profile → API key. Stored only in this browser. */
@@ -56,7 +57,13 @@ export interface Settings {
   familyRecoveryHash: string;
   /** Settings layout version, for one-time upgrades of saved settings. */
   settingsVersion: number;
+  /** What the organisation fixed by policy. Read fresh each time and never saved with the user's own settings. */
+  org?: OrgPolicy;
 }
+
+/** Whether the organisation decided this setting, so it can't be changed here. */
+export const isLocked = (s: Settings, key: Lockable) => s.org?.settings[key] !== undefined;
+export const serviceOff = (s: Settings, service: DisableableService) => !!s.org?.disabledServices.includes(service);
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -165,11 +172,18 @@ export function applyCachedTheme(): void {
 export const SETTINGS_KEY = 'unmask:settings';
 const KEY = SETTINGS_KEY;
 
-export async function loadSettings(): Promise<Settings> {
+async function loadOwnSettings(): Promise<Settings> {
   const stored = await browser.storage.local.get(KEY);
   const { settings, changed } = migrateSettings(stored[KEY] as Partial<Settings> | undefined);
   if (changed) await browser.storage.local.set({ [KEY]: settings });
+  delete settings.org;
   return settings;
+}
+
+/** The settings to act on: the user's own, with anything the organisation fixed on top. */
+export async function loadSettings(): Promise<Settings> {
+  const [own, org] = await Promise.all([loadOwnSettings(), loadPolicy()]);
+  return { ...own, ...org.settings, org };
 }
 
 export const SAVE_FAILED = 'unmask:save-failed';
@@ -198,18 +212,20 @@ const TRIMMED = ['vtApiKey', 'urlscanApiKey', 'hybridApiKey', 'abuseChKey', 'bac
  */
 export async function patchSettings(patch: Partial<Settings>): Promise<Settings> {
   return exclusive(KEY, async () => {
-    const next = { ...(await loadSettings()), ...patch };
+    const org = await loadPolicy();
+    const allowed = Object.fromEntries(Object.entries(patch).filter(([k]) => k !== 'org' && !(k in org.settings)));
+    const next = { ...(await loadOwnSettings()), ...allowed };
     for (const k of TRIMMED) next[k] = next[k].trim();
     next.backendUrl = next.backendUrl.replace(/\/+$/, '');
     await saveLocal({ [KEY]: next });
-    return next;
+    return { ...next, ...org.settings, org };
   });
 }
 
 /** Calls back with the settings whenever any page changes them. Returns a function that stops listening. */
 export function onSettingsChanged(fn: (s: Settings) => void): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-    if (area === 'local' && changes[KEY]?.newValue) fn({ ...DEFAULT_SETTINGS, ...(changes[KEY].newValue as Partial<Settings>) });
+    if ((area === 'local' && changes[KEY]) || area === 'managed') void loadSettings().then(fn);
   };
   browser.storage.onChanged.addListener(listener);
   return () => browser.storage.onChanged.removeListener(listener);

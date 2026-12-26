@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { exclusive, saveLocal } from './settings';
-import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, type ProtectionList } from '../analyzers/protection';
+import { unwrapPolicy } from './policy';
+import { EMPTY_PROTECTION, protectionProblems, sanitizeProtection, withManaged, type ProtectionList } from '../analyzers/protection';
 
 export const PROTECTION_KEY = 'unmask:protection';
 /** Policy key an IT admin sets for every browser in the organisation (see docs/TEAMS.md). */
@@ -21,18 +22,23 @@ export async function loadOwnProtection(): Promise<ProtectionList> {
  * Read-only for the user. Empty when the browser isn't managed or the browser has no managed storage.
  */
 export async function loadManagedProtection(): Promise<ProtectionList> {
+  return (await readManagedList()).list;
+}
+
+/** The pushed list, plus what in it couldn't be used, so an administrator finds a typing mistake. */
+export async function readManagedList(): Promise<{ list: ProtectionList; problems: string[] }> {
   try {
-    const stored = await browser.storage.managed.get(MANAGED_KEY);
-    return stored[MANAGED_KEY] ? sanitizeProtection(stored[MANAGED_KEY]) : EMPTY_PROTECTION;
+    const raw = unwrapPolicy((await browser.storage.managed.get(MANAGED_KEY))[MANAGED_KEY]);
+    return raw ? { list: sanitizeProtection(raw), problems: protectionProblems(raw) } : { list: EMPTY_PROTECTION, problems: [] };
   } catch {
-    return EMPTY_PROTECTION;
+    return { list: EMPTY_PROTECTION, problems: [] };
   }
 }
 
 /** Everything the checks should use: your own list plus your organisation's. */
 export async function loadProtection(): Promise<ProtectionList> {
   const [own, managed] = await Promise.all([loadOwnProtection(), loadManagedProtection()]);
-  return isEmptyProtection(managed) ? own : mergeProtection(own, managed);
+  return isEmptyProtection(managed) ? own : withManaged(own, managed);
 }
 
 export async function saveProtection(list: ProtectionList): Promise<ProtectionList> {
@@ -48,7 +54,7 @@ export async function updateProtection(change: (list: ProtectionList) => Protect
 
 export function onProtectionChanged(fn: () => void): () => void {
   const listener = (changes: Record<string, unknown>, area: string) => {
-    if (area === 'local' && PROTECTION_KEY in changes) fn();
+    if ((area === 'local' && PROTECTION_KEY in changes) || (area === 'managed' && MANAGED_KEY in changes)) fn();
   };
   browser.storage.onChanged.addListener(listener);
   return () => browser.storage.onChanged.removeListener(listener);

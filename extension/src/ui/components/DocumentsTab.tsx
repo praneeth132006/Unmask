@@ -7,7 +7,7 @@ import { lookupFileHash, lookupUrl, vtFindings, type VtResult } from '../../inte
 import { GOOGLE_DOC_ORIGINS, fetchGoogleFile, googleDocLinks, type GoogleDocRef } from '../../integrations/googleDocs';
 import { analyzeFile } from '../../forensics';
 import { ensureOrigins as askOrigins } from '../../integrations/intel';
-import type { Settings } from '../../lib/settings';
+import { serviceOff, type Settings } from '../../lib/settings';
 import { Icon } from './Icon';
 import { ServiceSetup, type Service } from './ServiceSetup';
 import { Button, Card, CopyButton, ErrorText, Label, Mono, Pill, Spinner, formatBytes, type Async } from './ui';
@@ -352,15 +352,15 @@ function Intel({ att, settings, onSettingsChange, onFindings }: { att: Attachmen
     <div className="mt-3">
       <Label>Look this file up by its fingerprint</Label>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        <Button onClick={() => void run('vt')} disabled={vt.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
+        {!serviceOff(settings, 'virustotal') && <Button onClick={() => void run('vt')} disabled={vt.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
           {vt.status === 'loading' ? <Spinner /> : <Icon name="shield" className="h-3.5 w-3.5" />} VirusTotal
-        </Button>
-        <Button onClick={() => void run('ha')} disabled={ha.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
+        </Button>}
+        {!serviceOff(settings, 'hybrid') && <Button onClick={() => void run('ha')} disabled={ha.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
           {ha.status === 'loading' ? <Spinner /> : <Icon name="shield" className="h-3.5 w-3.5" />} Hybrid Analysis
-        </Button>
-        <Button onClick={() => void run('mb')} disabled={mb.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
+        </Button>}
+        {!serviceOff(settings, 'abusech') && <Button onClick={() => void run('mb')} disabled={mb.status === 'loading'} title="Sends only the SHA-256 hash, never the file">
           {mb.status === 'loading' ? <Spinner /> : <Icon name="shield" className="h-3.5 w-3.5" />} MalwareBazaar
-        </Button>
+        </Button>}
       </div>
       <p className="mt-1 text-[11px] text-[var(--text-3)]">Only the fingerprint is sent. The file itself never leaves your computer, so nobody else can ever see your document.</p>
       {setup && (

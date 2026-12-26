@@ -1,0 +1,44 @@
+{
+  "protectionList": {
+    "Value": {
+      "label": "Acme IT",
+      "brands": [
+        {
+          "name": "Acme Payroll",
+          "domains": [
+            "acmepayroll.com"
+          ]
+        }
+      ],
+      "contacts": [
+        {
+          "name": "Zoë “Z” O'Neil & Co",
+          "addresses": [
+            "zoe@acme.com"
+          ]
+        }
+      ],
+      "trusted": [
+        "acme.com"
+      ]
+    }
+  },
+  "settings": {
+    "Value": {
+      "gmailBanner": true,
+      "clickProtection": true
+    }
+  },
+  "hidePublicReports": {
+    "Value": true
+  },
+  "helpText": {
+    "Value": "Forward it to security@acme.com, then delete it."
+  },
+  "helpUrl": {
+    "Value": "mailto:security@acme.com"
+  },
+  "skipWelcome": {
+    "Value": true
+  }
+}

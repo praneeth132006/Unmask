@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { FAMILY_EVENT_TEXT, loadFamilyLog, type FamilyEvent } from '../../lib/familyLog';
 import type { Settings } from '../../lib/settings';
 import { afterWrongPin, cleanCode, hashPin, newRecoveryCode, newSalt, pinMatches, validHelper, type PinTries } from '../../lib/family';
 import { Button, Card } from './ui';
@@ -47,6 +48,24 @@ export function SettingsLock({ settings, onUnlock, onReset }: { settings: Settin
         <p className="mt-3 text-[11px] text-[var(--text-3)]">Forgot it? Removing and reinstalling Unmask clears the PIN, along with your settings.</p>
       )}
     </Card>
+  );
+}
+
+/** What happened lately, for the helper. It sits behind the PIN like the rest of Settings. */
+function FamilyLog() {
+  const [log, setLog] = useState<FamilyEvent[]>([]);
+  useEffect(() => void loadFamilyLog().then(setLog), []);
+  return (
+    <div className="border-t border-[var(--border)] pt-2.5 text-[11px]">
+      <p className="text-xs font-semibold">Lately</p>
+      {log.length ? (
+        <ul className="mt-1 space-y-1">
+          {log.slice(0, 10).map((e) => (
+            <li key={`${e.at}${e.what}`}><span className="text-[var(--text-3)]">{new Date(e.at).toLocaleDateString()}</span> {FAMILY_EVENT_TEXT[e.what]} <span className="break-all font-mono text-[10.5px]">{e.from}</span></li>
+          ))}
+        </ul>
+      ) : <p className="mt-0.5 text-[var(--text-3)]">Nothing risky was opened yet. Only the sender and the day are noted, in this browser.</p>}
+    </div>
   );
 }
 
@@ -124,6 +143,7 @@ export function FamilySettings({ settings, update }: { settings: Settings; updat
               {PIN_RE.test(pin) && again && pin !== again && <p className="mt-1 text-[11px] text-[var(--warn)]">The two PINs aren’t the same.</p>}
               {code && <p className="mt-1.5 rounded-lg bg-[var(--surface-2)] p-2 text-xs" role="status">Recovery code, shown only now: <strong className="select-all font-mono">{code}</strong>. Write it down and keep it with your helper. It opens Settings if the PIN is forgotten.</p>}
             </div>
+            <FamilyLog />
             {msg && <p className="text-[11px] text-[var(--good)]">{msg}</p>}
           </div>
         )}

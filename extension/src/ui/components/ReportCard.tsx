@@ -49,11 +49,14 @@ function open(url: string): void {
  */
 export function ReportCard({
   report,
+  privateReports = false,
   raw,
   gmailAccount,
   onReportInGmail,
 }: {
   report: Report;
+  /** The organisation doesn't allow reports to outside services. */
+  privateReports?: boolean;
   /** The original message source, for the .eml download. */
   raw: string | ArrayBuffer | null;
   /** Gmail account index when the email came from Gmail, else null. */
@@ -131,14 +134,14 @@ export function ReportCard({
               <Icon name="flag" className="h-3.5 w-3.5" /> Report phishing in Gmail
             </Button>
           )}
-          <Button onClick={() => sendTo('apwg')} title="Anti-Phishing Working Group: shares reports with browsers, banks and takedown services">
+          {!privateReports && <><Button onClick={() => sendTo('apwg')} title="Anti-Phishing Working Group: shares reports with browsers, banks and takedown services">
             Send to APWG
           </Button>
           <Button onClick={() => sendTo('netcraft')} title="Netcraft blocks and takes down phishing sites">
             Send to Netcraft
-          </Button>
+          </Button></>}
         </div>
-        {top && (
+        {top && !privateReports && (
           <div className="mt-2.5 border-t border-[var(--border)] pt-2.5">
             <p className="mb-1.5 text-[11px] text-[var(--text-3)]">
               Report the riskiest link: <span className="break-all font-mono">{top.length > 70 ? `${top.slice(0, 70)}…` : top}</span>
