@@ -24,6 +24,9 @@ export interface LoginWarning {
   reasons: string[];
 }
 
+/** "Sign in", "password" or "account" in the languages Unmask reads. */
+const SIGN_IN = /\b(?:sign ?in|log ?in|password|verify|account|iniciar sesi[oó]n|contraseña|cuenta|clave|entrar|senha|conta|connexion|connecter|mot de passe|compte|anmelden|anmeldung|einloggen|passwort|konto|accedi|accesso|conto|inloggen|wachtwoord|masuk|kata sandi|akun)\b|लॉग ?इन|साइन ?इन|पासवर्ड|లాగిన్|పాస్|உள்நுழை|கடவுச்சொல்|ログイン|サインイン|パスワード|تسجيل الدخول|كلمة المرور|התחבר|כניסה|סיסמה/i;
+
 /** Sites people sign in to with a brand's account (Sign in with Google…) aren't impersonating it. */
 const SSO_WORDS = /\b(?:(?:sign|log) ?(?:in|up)|continue|connect) (?:with|using|via) [\p{L}\d]+(?: [\p{L}\d]+)?/giu;
 
@@ -41,7 +44,7 @@ export function checkLoginPage(p: PageFacts, brands: Brand[] = BRANDS): LoginWar
 
   const claim = `${p.title} ${p.text.replace(SSO_WORDS, ' ')}`;
   const claimed = brandsMentionedIn(claim).filter((b) => !isBrandDomain(b, reg));
-  if (!brand && claimed.length && /\b(sign ?in|log ?in|password|verify|account)\b/i.test(claim)) brand = claimed[0]!;
+  if (!brand && claimed.length && SIGN_IN.test(claim)) brand = claimed[0]!;
   if (brand && claimed.some((b) => b.name === brand!.name)) reasons.push(`The page says it is ${brand.name}, but this site isn’t one of ${brand.name}’s.`);
   if (!brand) return null;
   if (p.formTarget) {

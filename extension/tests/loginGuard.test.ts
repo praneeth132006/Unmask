@@ -14,6 +14,12 @@ describe('fake sign-in pages anywhere', () => {
     const w = checkLoginPage(page('docs-share-portal.net', 'Sign in to your account', 'Microsoft · Sign in · Enter password'));
     expect(w?.brand).toBe('Microsoft');
   });
+  it.each(['PayPal: Anmelden', 'Iniciar sesión en PayPal', 'PayPal ログイン', 'PayPal लॉगिन'])('knows a sign-in page in another language: %s', (title) => {
+    expect(checkLoginPage(page('konto-hilfe.example', title))?.brand).toBe('PayPal');
+  });
+  it('an article about a brand on a site with a login box is not a fake sign-in page', () => {
+    expect(checkLoginPage(page('daily-news.example', 'PayPal shares rise', 'Markets today'))).toBeNull();
+  });
   it('mentions where the form sends the password', () => {
     const w = checkLoginPage(page('paypa1-login.com', 'PayPal login', '', true, 'collect.evil.example'));
     expect(w?.reasons.join(' ')).toMatch(/evil\.example/);
