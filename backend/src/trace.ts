@@ -67,7 +67,8 @@ export function findClientRedirect(html: string): { target: string; via: 'meta-r
       window.match(/^location(?:\.href)?\s*=\s*["'`]([^"'`]{1,2048})["'`]/i) ??
       window.match(/^location\.(?:replace|assign)\(\s*["'`]([^"'`]{1,2048})["'`]\s*\)/i);
     const target = m?.[1];
-    if (target && /^(https?:)?\/\//i.test(target)) return { target: decodeEntities(target), via: 'javascript' };
+    // A path alone counts only on a tiny page, which exists just to send you on; bigger pages use it in menus.
+    if (target && (/^(https?:)?\/\//i.test(target) || (html.length < 4096 && /^(\.{0,2}\/|\?|[\w-]+(\/|\.(php|html?|aspx?|jsp)\b))/i.test(target)))) return { target: decodeEntities(target), via: 'javascript' };
   }
   return null;
 }
@@ -130,14 +131,24 @@ export async function traceUrl(input: string, opts: TraceOptions = {}): Promise<
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel().catch(() => {});
       hops.push({ url: current.href, status: res.status, via: 'http' });
-      current = new URL(location, current);
+      try {
+        current = new URL(location, current);
+      } catch {
+        return { hops, finalUrl: current.href, truncated: false, error: 'The site sent a redirect that isn’t a valid address' };
+      }
       continue;
     }
 
     const type = res.headers.get('content-type') ?? '';
     let landing: LandingReport | undefined;
     if (type.includes('html')) {
-      const html = await readLimited(res.body as ReadableStream<Uint8Array> | null);
+      let html: string;
+      try {
+        html = await readLimited(res.body as ReadableStream<Uint8Array> | null);
+      } catch {
+        hops.push({ url: current.href, status: res.status });
+        return { hops, finalUrl: current.href, truncated: false, error: 'The connection broke while the page was loading' };
+      }
       landing = inspectLanding(html, current.href);
       const client = findClientRedirect(html);
       if (client) {

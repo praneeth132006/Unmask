@@ -26,8 +26,12 @@ for (const [net, prefix] of [
   blocked.addSubnet(net, prefix, 'ipv4');
 }
 for (const [net, prefix] of [
-  ['::', 128],
-  ['::1', 128],
+  ['::', 96], // unspecified, loopback and the old IPv4-compatible form
+  ['64:ff9b::', 96], // NAT64: wraps an IPv4 address
+  ['64:ff9b:1::', 48],
+  ['2002::', 16], // 6to4: wraps an IPv4 address
+  ['2001::', 32], // Teredo
+  ['fec0::', 10],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
@@ -37,6 +41,11 @@ for (const [net, prefix] of [
 }
 
 export function isBlockedAddress(address: string): boolean {
+  const hex = address.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  if (hex) {
+    const n = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)] as const;
+    return blocked.check(`${n[0] >> 8}.${n[0] & 255}.${n[1] >> 8}.${n[1] & 255}`, 'ipv4');
+  }
   const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1];
   if (mapped) return blocked.check(mapped, 'ipv4');
   const family = isIP(address);
@@ -58,7 +67,7 @@ export function assertAllowedUrl(url: URL, allowPrivate = false): void {
     url.username = '';
     url.password = '';
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (!allowPrivate && isIP(host) && isBlockedAddress(host)) throw new BlockedError('Refusing to connect to a private or reserved address');
   if (!allowPrivate && (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local'))) {
     throw new BlockedError('Refusing to connect to a local hostname');

@@ -18,6 +18,8 @@ beforeAll(async () => {
       case '/final': return void res.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Login</h1>');
       case '/kit': return void res.writeHead(302, { location: '/kit-page' }).end();
       case '/kit-page': return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<html><head><title>Sign in to your account</title><script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script></head><body><img src="https://aadcdn.msauth.net/shared/1.0/content/images/microsoft_logo.svg"><div class="cf-turnstile"></div><form><input type="email" name="loginfmt"><input type="password" name="passwd"></form></body></html>');
+      case '/bad': return void res.writeHead(302, { location: 'http://[broken' }).end();
+      case '/cut': res.writeHead(200, { 'content-type': 'text/html', 'content-length': '999999' }); res.write('<h1>Hel'); return void setTimeout(() => res.destroy(), 20);
       default: return void res.writeHead(404).end();
     }
   });
@@ -54,6 +56,13 @@ describe('traceUrl', () => {
     expect(r.landing).toEqual({ captcha: 'Cloudflare Turnstile', fakeLogin: 'Microsoft', relayedLogin: null, passwordField: true, host: '127.0.0.1' });
   });
 
+  it('keeps the steps it saw when a redirect is malformed or the page breaks off', async () => {
+    const bad = await traceUrl(`${base}/bad`, { allowPrivate: true });
+    expect(bad).toMatchObject({ hops: [{ status: 302 }], error: expect.stringMatching(/valid address/) });
+    const cut = await traceUrl(`${base}/cut`, { allowPrivate: true });
+    expect(cut).toMatchObject({ hops: [{ status: 200 }], error: expect.stringMatching(/broke/) });
+  });
+
   it('refuses private addresses by default', async () => {
     const r = await traceUrl("http://127.0.0.1/a");
     expect(r.error).toMatch(/private|reserved/);
@@ -62,10 +71,10 @@ describe('traceUrl', () => {
 });
 
 describe('guard', () => {
-  it.each(['127.0.0.1', '10.1.2.3', '192.168.1.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:10.0.0.1', '100.64.0.1'])('blocks %s', (ip) => {
+  it.each(['127.0.0.1', '10.1.2.3', '192.168.1.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:10.0.0.1', '::ffff:a00:1', '64:ff9b::a00:1', '64:ff9b:1::1', '2002:a00:1::1', 'fec0::1', '2001:0:1::1', '::7f00:1', '100.64.0.1'])('blocks %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);
   });
-  it.each(['8.8.8.8', '1.1.1.1', '2606:4700::1111'])('allows %s', (ip) => {
+  it.each(['8.8.8.8', '1.1.1.1', '2606:4700::1111', '::ffff:8.8.8.8'])('allows %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(false);
   });
   it('rejects odd schemes, ports and local names', () => {

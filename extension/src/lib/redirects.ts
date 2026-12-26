@@ -35,7 +35,8 @@ export function findClientRedirect(html: string): { target: string; via: 'meta-r
       window.match(/^location(?:\.href)?\s*=\s*["'`]([^"'`]{1,2048})["'`]/i) ??
       window.match(/^location\.(?:replace|assign)\(\s*["'`]([^"'`]{1,2048})["'`]\s*\)/i);
     const target = m?.[1];
-    if (target && /^(https?:)?\/\//i.test(target)) return { target: decodeEntities(target), via: 'javascript' };
+    // A path alone counts only on a tiny page, which exists just to send you on; bigger pages use it in menus.
+    if (target && (/^(https?:)?\/\//i.test(target) || (html.length < 4096 && /^(\.{0,2}\/|\?|[\w-]+(\/|\.(php|html?|aspx?|jsp)\b))/i.test(target)))) return { target: decodeEntities(target), via: 'javascript' };
   }
   return null;
 }
@@ -56,19 +57,46 @@ const PRIVATE_V4: [string, number][] = [
   ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4],
 ];
 
+const isPrivateV4 = (v4: number) =>
+  PRIVATE_V4.some(([net, bits]) => {
+    const mask = (0xffffffff << (32 - bits)) >>> 0;
+    return ((v4 & mask) >>> 0) === ((ipv4ToInt(net)! & mask) >>> 0);
+  });
+
+/** The eight 16-bit parts of an IPv6 address as browsers write it, or null. */
+function ipv6Parts(host: string): number[] | null {
+  const dotted = host.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  const v4 = dotted ? ipv4ToInt(dotted[2]!) : null;
+  if (dotted && v4 === null) return null;
+  const s = dotted ? `${dotted[1]}${(v4! >>> 16).toString(16)}:${(v4! & 0xffff).toString(16)}` : host;
+  const [head, tail, extra] = s.split('::');
+  if (extra !== undefined) return null;
+  const list = (p?: string) => (p ? p.split(':').map((x) => (/^[0-9a-f]{1,4}$/.test(x) ? parseInt(x, 16) : NaN)) : []);
+  const a = list(head), b = list(tail);
+  const all = tail === undefined ? a : [...a, ...Array<number>(Math.max(0, 8 - a.length - b.length)).fill(0), ...b];
+  return all.length === 8 && all.every((n) => !Number.isNaN(n)) ? all : null;
+}
+
+/** Internal, link-local or multicast, or an ordinary-looking address that wraps a private IPv4 one. */
+function isPrivateV6(host: string): boolean {
+  const p = ipv6Parts(host);
+  if (!p) return true;
+  const [a, b, c] = p as [number, number, number];
+  const v4 = (hi: number, lo: number) => isPrivateV4(((hi << 16) | lo) >>> 0);
+  if (p.slice(0, 5).every((x) => x === 0) && (p[5] === 0 || p[5] === 0xffff)) return v4(p[6]!, p[7]!);
+  if (a === 0x64 && b === 0xff9b) return c === 1 || v4(p[6]!, p[7]!);
+  if (a === 0x2002) return v4(b, c);
+  if (a === 0x2001 && b === 0) return true;
+  return (a & 0xfe00) === 0xfc00 || (a & 0xff80) === 0xfe80 || (a & 0xff00) === 0xff00;
+}
+
 function isPrivateHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.home.arpa')) return true;
-  const v4 = ipv4ToInt(host.replace(/^::ffff:/, ''));
-  if (v4 !== null) {
-    return PRIVATE_V4.some(([net, bits]) => {
-      const base = ipv4ToInt(net)!;
-      const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-      return ((v4 & mask) >>> 0) === ((base & mask) >>> 0);
-    });
-  }
-  if (host.includes(':')) return host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || /^ff/.test(host);
-  return false;
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  if (host.includes(':')) return isPrivateV6(host);
+  const v4 = ipv4ToInt(host);
+  if (v4 !== null) return isPrivateV4(v4);
+  // A name without a dot ("router") only exists on the local network.
+  return !host.includes('.') || /\.(localhost|local|internal|lan|home|corp|intranet|home\.arpa)$/.test(host);
 }
 
 /**
