@@ -6,5 +6,10 @@ import type { Report } from '../core/types';
  * link and reply checks.
  */
 export function slimReport(r: Report): Report {
-  return { ...r, annotatedHtml: null, email: { ...r.email, html: null, text: null, attachments: [] } };
+  return {
+    ...r,
+    annotatedHtml: null,
+    email: { ...r.email, html: null, text: null, attachments: [] },
+    ...(r.attachedEmails ? { attachedEmails: r.attachedEmails.map((a) => ({ ...a, report: slimReport(a.report) })) } : {}),
+  };
 }

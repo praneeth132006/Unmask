@@ -8,7 +8,7 @@ import { SEVERITY_RANK, scoreFindings, sortFindings } from '../core/score';
 import { analyzeSender } from '../analyzers/sender';
 import { historyFindings, type SenderHistory } from '../analyzers/history';
 import { linkFlagTitle, unwrapUrl } from '../analyzers/links';
-import { registrableDomain, safeUrl, sameOrg } from './domain';
+import { registrableDomain, safeDecode, safeUrl, sameOrg } from './domain';
 
 function normalise(url: string): string {
   const u = safeUrl(url.trim());
@@ -45,8 +45,8 @@ export function linkWarning(report: Report, href: string, saferedirect?: string 
   const offSender = !sameOrg(host, senderDomain);
 
   const strongLink = worst >= SEVERITY_RANK.high;
-  const flaggedInSuspicious = report.verdict !== 'clear' && worst >= SEVERITY_RANK.medium;
-  const riskyEmail = report.verdict === 'high' && offSender;
+  const flaggedInSuspicious = report.verdict === 'suspicious' && worst >= SEVERITY_RANK.low;
+  const riskyEmail = report.verdict === 'high';
   if (!strongLink && !flaggedInSuspicious && !riskyEmail) return null;
 
   // Short labels (".top", "bit.ly") read better with the flag's title in front.
@@ -57,6 +57,21 @@ export function linkWarning(report: Report, href: string, saferedirect?: string 
   if (riskyEmail) reasons.push(`Unmask rated this email high risk (${report.score}/100)`);
   if (offSender && senderDomain) reasons.push(`It does not go to the sender’s domain (${registrableDomain(senderDomain)})`);
   return { host, url, reasons: [...new Set(reasons)] };
+}
+
+/** What a phone, text or email link in a risky email deserves to say, or null. */
+export function contactWarning(report: Report, href: string): { title: string; target: string; reasons: string[] } | null {
+  const m = href.trim().match(/^(tel|callto|sms|mailto):(?:\/\/)?([^?]*)/i);
+  if (!m || report.verdict === 'clear') return null;
+  const phone = !/^mailto/i.test(m[1]!);
+  return {
+    title: phone ? 'Wait, don’t call or text this number yet' : 'Wait, don’t write to this address yet',
+    target: safeDecode(m[2]!),
+    reasons: [
+      report.verdict === 'high' ? `Unmask rated this email high risk (${report.score}/100)` : `Unmask found warning signs in this email (${report.score}/100)`,
+      phone ? 'Scammers put their own number in the email. Use the number on your card, your bill or the company’s own website.' : 'Your message would go to whoever sent this. Contact the company or person another way.',
+    ],
+  };
 }
 
 export interface ReplyWarning {
@@ -103,6 +118,8 @@ export interface StoredVerdict {
   score: number;
   reasons: string[];
   at: number;
+  /** The message this verdict came from, so a new check of the same message replaces it. */
+  key?: string;
 }
 
 export const MAX_STORED_VERDICTS = 1000;

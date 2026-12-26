@@ -16,11 +16,14 @@ import type { ProtectionList } from '../analyzers/protection';
 import type { RadarFeed } from '../analyzers/radar';
 import { recapTags } from './recap';
 import { findMessageRoot } from './highlight';
-import { BADGE_ATTR, BANNER_ATTR, PEEK_ATTR, confirmDialog, createBadge, createBanner, createPeekButton, showPeekCard, topReasons, type DialogOptions } from './inpage';
+import { BADGE_ATTR, BANNER_ATTR, PEEK_ATTR, confirmDialog, createBadge, createBanner, createNotCheckedStrip, createPeekButton, showPeekCard, topReasons, type DialogOptions } from './inpage';
 import { plainSummary } from '../core/plain';
 import { peekPrivacyLines, verdictLabel } from '../core/facts';
-import { linkWarning, pruneVerdicts, quickVerdict, replyWarning, type StoredVerdict } from './protect';
+import { contactWarning, linkWarning, pruneVerdicts, quickVerdict, replyWarning, type StoredVerdict } from './protect';
 import { press } from './gmailActions';
+import { inspectLink } from '../analyzers/links';
+import { SEVERITY_RANK } from '../core/score';
+import { safeUrl } from './domain';
 import { debounceMax } from './schedule';
 
 export interface ProtectSettings {
@@ -144,79 +147,166 @@ export function messageKey(m: GmailMessageRef): string {
   return m.permId ?? m.legacyId ?? '';
 }
 
-const REPLY_LABEL = /^(reply|reply all|reply to all)$/i;
+/** "Reply" and "Reply all" in the languages Gmail and Outlook are used in most. */
+const REPLY_LABELS = new Set([
+  'reply', 'reply all', 'reply to all', 'responder', 'responder a todos', 'antworten', 'allen antworten', 'répondre', 'répondre à tous', 'rispondi', 'rispondi a tutti',
+  'beantwoorden', 'allen beantwoorden', 'odpowiedz', 'odpowiedz wszystkim', 'svara', 'svara alla', 'yanıtla', 'tümünü yanıtla', 'balas', 'balas ke semua', 'balas semua',
+  'ответить', 'ответить всем', 'відповісти', 'відповісти всім', 'जवाब दें', 'उत्तर दें', 'सभी को जवाब दें', 'सभी को उत्तर दें', '返信', '全員に返信', '回复', '全部回复', '回覆', '全部回覆', '답장', '전체답장', 'رد', 'الرد على الكل',
+]);
+/** Gmail's own classes for its Reply and Reply all controls, whatever the language. */
+const REPLY_CLASS = '.aaq, .bkH, .bkI';
 
 function replyButton(target: Element): Element | null {
-  const el = target.closest('[role="button"], [role="link"], [role="menuitem"], .ams');
+  const known = target.closest(REPLY_CLASS);
+  if (known) return known;
+  const el = target.closest('button, [role="button"], [role="link"], [role="menuitem"], .ams');
   if (!el) return null;
   const label = (el.getAttribute('aria-label') ?? el.getAttribute('data-tooltip') ?? el.textContent ?? '').trim();
-  return REPLY_LABEL.test(label) ? el : null;
+  return REPLY_LABELS.has(label.toLowerCase()) ? el : null;
 }
+
+/** The address behind a clicked element: ordinary links, image-map areas and links drawn in SVG. */
+function linkAt(target: Element): { el: Element; href: string } | null {
+  for (let el: Element | null = target; el; el = el.parentElement) {
+    if (!/^(a|area)$/i.test(el.localName)) continue;
+    const href = el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    if (href) return { el, href: href.trim() };
+  }
+  return null;
+}
+
+/** Waits between attempts after Gmail refuses to hand over an email; then it takes a click on "Try again". */
+const RETRY_AFTER_MS = [2_000, 10_000, 60_000];
+/** How long a click waits for a check that is still running. */
+const HOLD_CLICK_MS = 3_000;
+/** Unread emails checked per hour, so a full inbox never floods the mail service. */
+const SCANS_PER_HOUR = 120;
 
 export function startProtection(deps: ProtectDeps): { stop: () => void; scan: () => Promise<void>; reports: Map<string, Report>; inboxStatus: () => { rows: number; peekButtons: number; peekEnabled: boolean } } {
   const { doc, win } = deps;
   const site = deps.site ?? GMAIL_SITE;
   const reports = new Map<string, Report>();
-  const pending = new Set<string>();
+  const inflight = new Map<string, Promise<Report | null>>();
+  const failures = new Map<string, { count: number; nextAt: number; reason: string }>();
+  /** Banners drawn here. Looked up by element, never by attribute: an email can carry our attribute itself. */
+  const banners = new Map<string, { el: HTMLElement; state: string }>();
   const dismissed = new Set<string>();
-  let verdicts: Record<string, StoredVerdict> | null = null;
+  let ownVerdicts: Record<string, StoredVerdict> = {};
   let history: SenderHistory | undefined;
   let stopped = false;
   const later = debounceMax(() => void scan(), deps.debounceMs ?? 500, 1500);
 
-  const getVerdicts = async (): Promise<Record<string, StoredVerdict>> => (verdicts ??= await deps.loadVerdicts().catch(() => ({})));
+  const getVerdicts = async (): Promise<Record<string, StoredVerdict>> => ({ ...ownVerdicts, ...(await deps.loadVerdicts().catch(() => ({}))) });
+
+  /** The message container around an element. Starts outside the email's own HTML, which could imitate one. */
+  function rootFor(el: Element): Element | null {
+    let start: Element = el;
+    for (let b = el.closest(site.bodySelector); b; b = b.parentElement?.closest(site.bodySelector) ?? null) start = b.parentElement ?? b;
+    return site.rootOf(start);
+  }
+
+  function placeBanner(key: string, state: string, make: (() => HTMLElement) | null) {
+    const root = site.findRoot(doc, key);
+    if (!root) return;
+    const current = banners.get(key);
+    if (current && make && current.state === state && root.contains(current.el)) return;
+    current?.el.remove();
+    banners.delete(key);
+    const body = make && site.bodyOf(root);
+    if (!make || !body?.parentElement) return;
+    const banner = make();
+    body.parentElement.insertBefore(banner, body);
+    banners.set(key, { el: banner, state });
+  }
 
   function drawBanner(key: string, report: Report) {
     const s = deps.settings();
-    const root = site.findRoot(doc, key);
-    if (!root) return;
-    const existing = root.querySelector(`[${BANNER_ATTR}]`);
-    if (!s.gmailBanner || report.verdict === 'clear' || dismissed.has(key)) {
-      existing?.remove();
-      return;
-    }
-    if (existing) return;
-    const body = site.bodyOf(root);
-    if (!body?.parentElement) return;
+    if (!s.gmailBanner || dismissed.has(key)) return placeBanner(key, '', null);
+    if (report.verdict === 'clear') return placeBanner(key, 'unchecked', report.notChecked ? () => createNotCheckedStrip(doc, { reason: report.notChecked! }) : null);
     const plain = plainSummary(report);
-    const banner = createBanner(doc, { verdict: report.verdict, score: report.score, headline: plain.headline, reasons: plain.reasons.length ? plain.reasons : topReasons(report.findings), onOpenPanel: deps.openPanel, onDismiss: () => dismissed.add(key) });
-    body.parentElement.insertBefore(banner, body);
+    placeBanner(key, `${report.verdict}:${report.score}`, () =>
+      createBanner(doc, {
+        verdict: report.verdict,
+        score: report.score,
+        headline: plain.headline,
+        reasons: plain.reasons.length ? plain.reasons : topReasons(report.findings),
+        onOpenPanel: deps.openPanel,
+        // In family mode a red warning stays: the person it protects shouldn't be talked into removing it.
+        onDismiss: familyBlocks(s, report) ? undefined : () => dismissed.add(key),
+      }),
+    );
   }
 
-  async function analyzeMessage(ref: GmailMessageRef, threadOverride?: string): Promise<Report | null> {
+  function drawFailure(ref: GmailMessageRef) {
     const key = messageKey(ref);
-    pending.add(key);
-    try {
-      const res = await deps.fetchRaw(ref);
-      if (!res.ok) throw new Error(res.error);
-      if (stopped) return null;
-      const s = deps.settings();
-      history = s.senderHistory ? await deps.loadHistory().catch(() => undefined) : undefined;
-      const protection = await deps.loadProtection?.().catch(() => undefined);
-      const radar = await deps.loadRadar?.().catch(() => undefined);
-      const report = await deps.analyze(res.raw, { history, protection, radar });
-      if (stopped) return null;
-      reports.set(key, report);
-      deps.onEvent?.({ type: 'checked', key, verdict: report.verdict, ...recapTags(report) });
-      drawBanner(key, report);
-      if (s.senderHistory) await deps.rememberSender(report).catch(() => {});
-      const thread = threadOverride ?? site.threadId(doc);
-      if (thread) {
-        const v = await getVerdicts();
-        const prev = v[thread];
-        // A thread is as risky as its riskiest message.
-        if (!prev || prev.score <= report.score || Date.now() - prev.at > 86_400_000) {
-          verdicts = pruneVerdicts({ ...v, [thread]: { verdict: report.verdict, score: report.score, reasons: topReasons(report.findings), at: Date.now() } });
-          await deps.saveVerdicts(verdicts).catch(() => {});
-        }
+    if (!deps.settings().gmailBanner || !failures.has(key)) return;
+    placeBanner(key, 'failed', () =>
+      createNotCheckedStrip(doc, {
+        reason: 'The mail page didn’t give Unmask this email.',
+        onRetry: () => {
+          failures.delete(key);
+          placeBanner(key, '', null);
+          void checkOpen(ref, site.threadId(doc));
+        },
+      }),
+    );
+  }
+
+  function analyzeMessage(ref: GmailMessageRef, thread: string | null): Promise<Report | null> {
+    const key = messageKey(ref);
+    const running = inflight.get(key);
+    if (running) return running;
+    const run = runAnalysis(ref, key, thread).finally(() => inflight.delete(key));
+    inflight.set(key, run);
+    return run;
+  }
+
+  /**
+   * `thread` is the conversation the message belongs to, read before any waiting starts: by the time a
+   * slow email has downloaded, another one may be open, and the verdict must not land on that.
+   */
+  async function runAnalysis(ref: GmailMessageRef, key: string, thread: string | null): Promise<Report | null> {
+    const res = await deps.fetchRaw(ref);
+    if (!res.ok) throw new Error(res.error);
+    if (stopped) return null;
+    const s = deps.settings();
+    history = s.senderHistory ? await deps.loadHistory().catch(() => undefined) : undefined;
+    const protection = await deps.loadProtection?.().catch(() => undefined);
+    const radar = await deps.loadRadar?.().catch(() => undefined);
+    const report = await deps.analyze(res.raw, { history, protection, radar });
+    if (stopped) return null;
+    reports.set(key, report);
+    failures.delete(key);
+    if (!report.notChecked) deps.onEvent?.({ type: 'checked', key, verdict: report.verdict, ...recapTags(report) });
+    drawBanner(key, report);
+    if (s.senderHistory && !report.notChecked) await deps.rememberSender(report).catch(() => {});
+    if (thread && !report.notChecked) {
+      // Read again just before writing: another tab may have saved verdicts meanwhile.
+      const v = await getVerdicts();
+      const prev = v[thread];
+      // A thread is as risky as its riskiest message.
+      if (!prev || prev.key === key || prev.score <= report.score || Date.now() - prev.at > 86_400_000) {
+        const entry: StoredVerdict = { verdict: report.verdict, score: report.score, reasons: topReasons(report.findings), at: Date.now(), key };
+        ownVerdicts = pruneVerdicts({ ...ownVerdicts, [thread]: entry });
+        await deps.saveVerdicts(pruneVerdicts({ ...v, [thread]: entry })).catch(() => {});
       }
-      return report;
+    }
+    return report;
+  }
+
+  /** Checks an open email. A failure is shown, retried a few times with growing pauses, then left to "Try again". */
+  async function checkOpen(ref: GmailMessageRef, thread: string | null): Promise<Report | null> {
+    const key = messageKey(ref);
+    try {
+      return await analyzeMessage(ref, thread);
     } catch (e) {
-      // Gmail didn't give us the source; the side panel explains why when opened.
-      if (threadOverride) throw e;
+      if (stopped) return null;
+      const count = (failures.get(key)?.count ?? 0) + 1;
+      const wait = RETRY_AFTER_MS[count - 1];
+      failures.set(key, { count, nextAt: wait === undefined ? Infinity : Date.now() + wait, reason: e instanceof Error ? e.message : String(e) });
+      if (wait !== undefined) win.setTimeout(() => later.schedule(), wait);
+      drawFailure(ref);
       return null;
-    } finally {
-      pending.delete(key);
     }
   }
 
@@ -247,8 +337,9 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     }
   }
 
-  /** Unread rows checked automatically, one at a time, at most 15 per visit to a list. */
+  /** Unread rows checked automatically, one at a time: quickly at first, then at a gentle pace. */
   const scanned = new Set<string>();
+  let recentScans: number[] = [];
   let scanning = false;
   async function scanUnread(rows: { row: Element; thread: string }[]) {
     if (scanning) return;
@@ -256,21 +347,27 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     let checked = 0;
     try {
       for (const { row, thread } of rows) {
-        if (stopped || !deps.settings().scanInbox || scanned.size >= 15) break;
-        if (!thread || scanned.has(thread) || !(site.isUnread?.(row) ?? false)) continue;
+        recentScans = recentScans.filter((t) => Date.now() - t < 3_600_000);
+        if (stopped || !deps.settings().scanInbox || recentScans.length >= SCANS_PER_HOUR) break;
+        if (!thread || scanned.has(thread) || !row.isConnected || !(site.isUnread?.(row) ?? false)) continue;
         const v = await getVerdicts();
         if (v[thread]) continue;
         const ref = site.refForRow?.(row, thread);
         if (!ref) continue;
         scanned.add(thread);
+        recentScans.push(Date.now());
         if (await analyzeMessage(ref, thread).catch(() => null)) checked++;
+        // Show results as they come once the pace slows down.
+        if (checked && recentScans.length > 15) break;
         await new Promise((r) => setTimeout(r, 400));
       }
     } finally {
       scanning = false;
     }
     // Re-badge only when something new was checked; badgeRows calls back into this function.
-    if (checked) await badgeRows();
+    if (!checked || stopped) return;
+    if (recentScans.length > 15) win.setTimeout(() => { if (!stopped) void badgeRows(); }, 2_000);
+    else await badgeRows();
   }
 
   async function badgeRows() {
@@ -320,76 +417,185 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
       } catch {
         state = null;
       }
+      const thread = state?.messages.length ? site.threadId(doc) : null;
       for (const ref of state?.messages ?? []) {
         const key = messageKey(ref);
         if (!key) continue;
         const report = reports.get(key);
+        const failure = failures.get(key);
         if (report) drawBanner(key, report);
-        else if (!pending.has(key)) void analyzeMessage(ref);
+        else if (failure && Date.now() < failure.nextAt) drawFailure(ref);
+        else if (!inflight.has(key)) void checkOpen(ref, thread);
       }
     }
     await badgeRows();
   }
 
-  /** In family mode a High risk email has no "anyway" button; the helper is offered instead. */
-  function familyChoice(s: ProtectSettings, report: Report | undefined, proceedLabel: string): Pick<DialogOptions, 'proceedLabel' | 'ask' | 'note'> {
-    if (!familyBlocks(s, report)) return { proceedLabel };
+  type Choice = Pick<DialogOptions, 'proceedLabel' | 'ask' | 'note'>;
+  /**
+   * Family mode offers the helper on every warned email. On a High risk one (or one that couldn't be
+   * checked) there is no "anyway" button at all.
+   */
+  function familyChoice(s: ProtectSettings, report: Report | undefined, proceedLabel: string, what: string): Choice {
+    if (!s.familyMode) return { proceedLabel };
     const helper = { name: s.helperName ?? '', email: s.helperEmail ?? '' };
-    return {
-      ...(validHelper(helper) && report ? { ask: { label: `Ask ${helper.name.trim() || 'my helper'}`, href: askHelperLink(helper, report) } } : {}),
-      note: 'Family mode is on: High risk emails can’t be opened from here. Ask someone you trust to look first.',
-    };
+    const who = helper.name.trim() || 'someone you trust';
+    const ask = validHelper(helper) && report ? { ask: { label: `Ask ${helper.name.trim() || 'my helper'}`, href: askHelperLink(helper, report) } } : {};
+    if (report && !familyBlocks(s, report)) return { proceedLabel, ...ask };
+    return { ...ask, note: `Family mode is on, so ${what} is stopped here. Ask ${who} to look first.` };
   }
 
-  // ---- clicks ----------------------------------------------------------------
-  async function onClick(e: MouseEvent) {
-    if (stopped || e.button !== 0 || !(e.target instanceof Element)) return;
-    const s = deps.settings();
-    if (!s.clickProtection) return;
-    const target = e.target;
-
-    const reply = replyButton(target);
-    if (reply) {
-      if (reply.hasAttribute(BYPASS_ATTR)) return reply.removeAttribute(BYPASS_ATTR);
-      const root = site.rootOf(reply);
-      // The Reply bar under a thread belongs to its last message.
-      const key = root ? site.keyOfRoot(root) : [...reports.keys()].pop();
-      const report = key ? reports.get(key) : undefined;
-      const w = report && replyWarning(report);
-      if (!w) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const go = await confirmDialog(doc, {
-        title: 'Your reply will go somewhere else',
-        target: w.replyTo,
-        reasons: [`The email came from ${w.from}, but replies are set to go to ${w.replyTo}.`, 'Scammers do this so the real person never sees your answer.'],
-        ...familyChoice(s, report, 'Reply anyway'),
-      });
-      if (!go) deps.onEvent?.({ type: 'stopped', what: 'reply' });
-      if (go) {
-        reply.setAttribute(BYPASS_ATTR, '');
-        press(reply);
-      }
-      return;
-    }
-
-    const a = target.closest('a[href]');
-    if (!a || !a.closest(site.bodySelector)) return;
-    const root = site.rootOf(a);
-    const report = root ? reports.get(site.keyOfRoot(root)) : undefined;
-    if (!report) return;
-    const href = a.getAttribute('href') ?? '';
-    const w = linkWarning(report, href, a.getAttribute('data-saferedirecturl'));
-    if (!w) return;
+  function stopEvent(e: Event) {
     e.preventDefault();
     e.stopImmediatePropagation();
-    const go = await confirmDialog(doc, { title: 'Wait, this link goes to', target: w.host, reasons: w.reasons, ...familyChoice(s, report, 'Open anyway'), ...(deps.previewLink && deps.canPreview?.() ? { preview: () => deps.previewLink!(href) } : {}) });
-    if (go) win.open(href, '_blank', 'noopener,noreferrer');
-    else deps.onEvent?.({ type: 'stopped', what: 'link' });
+  }
+
+  async function guard(what: 'link' | 'reply', opts: DialogOptions): Promise<boolean> {
+    const go = await confirmDialog(doc, opts);
+    if (!go) deps.onEvent?.({ type: 'stopped', what });
+    return go;
+  }
+
+  // ---- reply -----------------------------------------------------------------
+  /** The email a Reply control answers: the one around it, or the last one open for the bar below a thread. */
+  function reportForReply(reply: Element | null): Report | undefined {
+    const root = reply && rootFor(reply);
+    if (root) return reports.get(site.keyOfRoot(root));
+    let open: GmailMessageRef[] = [];
+    try {
+      open = deps.readState().messages;
+    } catch {
+      /* the page is changing */
+    }
+    return open.map((m) => reports.get(messageKey(m))).filter((x): x is Report => !!x).pop();
+  }
+
+  function replyDialog(s: ProtectSettings, report: Report | undefined): DialogOptions | null {
+    if (!report) return null;
+    const w = replyWarning(report);
+    if (!w && report.verdict !== 'high') return null;
+    const choice = familyChoice(s, report, 'Reply anyway', 'replying');
+    if (report.verdict === 'high') {
+      return {
+        title: 'This looks like a scam. Don’t answer it',
+        ...(w ? { target: w.replyTo } : {}),
+        reasons: [...plainSummary(report).reasons.slice(0, 2), ...(w ? [`Your reply would go to ${w.replyTo}, not to ${w.from}.`] : []), 'Answering tells the scammer that someone reads this address.'],
+        ...choice,
+      };
+    }
+    return { title: 'Your reply will go somewhere else', target: w!.replyTo, reasons: [`The email came from ${w!.from}, but replies are set to go to ${w!.replyTo}.`, 'Scammers do this so the real person never sees your answer.'], ...choice };
+  }
+
+  async function onReply(e: Event, reply: Element, s: ProtectSettings) {
+    if (reply.hasAttribute(BYPASS_ATTR)) return reply.removeAttribute(BYPASS_ATTR);
+    const dialog = replyDialog(s, reportForReply(reply));
+    if (!dialog) return;
+    stopEvent(e);
+    if (!(await guard('reply', dialog))) return;
+    reply.setAttribute(BYPASS_ATTR, '');
+    press(reply);
+  }
+
+  /** Gmail's R and A keys answer an email without any button being pressed. */
+  async function onKey(e: KeyboardEvent) {
+    if (stopped || e.ctrlKey || e.metaKey || e.altKey || !/^[ra]$/i.test(e.key) || !deps.settings().clickProtection) return;
+    const t = e.target;
+    if (!(t instanceof Element) || t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]')) return;
+    const button = Array.from(doc.querySelectorAll('button, [role="button"], [role="link"], .ams, .aaq')).filter((b) => replyButton(b) === b).pop();
+    if (!button) return;
+    const dialog = replyDialog(deps.settings(), reportForReply(button));
+    if (!dialog) return;
+    stopEvent(e);
+    if (!(await guard('reply', dialog))) return;
+    button.setAttribute(BYPASS_ATTR, '');
+    press(button);
+  }
+
+  // ---- links -----------------------------------------------------------------
+  /** The finished check of an email, waiting a moment for one still running. */
+  async function reportSoon(key: string): Promise<Report | undefined> {
+    if (reports.has(key)) return reports.get(key);
+    let run = inflight.get(key);
+    if (!run && !failures.has(key)) {
+      try {
+        const ref = deps.readState().messages.find((m) => messageKey(m) === key);
+        if (ref) run = checkOpen(ref, site.threadId(doc));
+      } catch {
+        /* the page is changing */
+      }
+    }
+    if (run) await Promise.race([run.catch(() => null), new Promise((r) => win.setTimeout(r, HOLD_CLICK_MS))]);
+    return reports.get(key);
+  }
+
+  /** For an email that couldn't be checked: judge the link alone. */
+  function uncheckedDialog(s: ProtectSettings, href: string, text: string): DialogOptions | null {
+    const link = inspectLink({ href, text, source: 'html' });
+    const flags = link.flags.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.medium);
+    if (!flags.length && !s.familyMode) return null;
+    return { title: 'Unmask hasn’t checked this email', target: link.host || href, reasons: [...flags.slice(0, 3).map((f) => f.label), 'The check didn’t finish, so there may be more wrong with it.'], ...familyChoice(s, undefined, 'Open anyway', 'opening links') };
+  }
+
+  async function onClick(e: MouseEvent) {
+    // Button 1 is the mouse wheel, which opens a link in a new tab. It arrives as "auxclick".
+    if (stopped || (e.button !== 0 && e.button !== 1) || !(e.target instanceof Element)) return;
+    const s = deps.settings();
+    if (!s.clickProtection) return;
+    const reply = e.button === 0 ? replyButton(e.target) : null;
+    if (reply && !reply.closest(site.bodySelector)) return onReply(e, reply, s);
+
+    const link = linkAt(e.target);
+    if (!link || !link.el.closest(site.bodySelector)) return;
+    const { el, href } = link;
+    const root = rootFor(el);
+    if (!root) return;
+    const key = site.keyOfRoot(root);
+    const saferedirect = el.getAttribute('data-saferedirecturl');
+    const contact = /^(tel|callto|sms|mailto):/i.test(href);
+    if (!contact && !/^(https?:)?\/\//i.test(href)) return;
+    const known = reports.get(key);
+    if (known && !known.notChecked && !(contact ? contactWarning(known, href) : linkWarning(known, href, saferedirect))) return;
+    // Not judged yet: hold the click rather than let it through unchecked.
+    stopEvent(e);
+    const report = known ?? (await reportSoon(key));
+    const url = safeUrl(href.startsWith('//') ? `https:${href}` : href)?.href ?? href;
+    let dialog: DialogOptions | null;
+    if (!report || report.notChecked) dialog = contact ? null : uncheckedDialog(s, url, el.textContent ?? '');
+    else if (contact) {
+      const w = contactWarning(report, href);
+      dialog = w && { ...w, ...familyChoice(s, report, /^mailto/i.test(href) ? 'Write anyway' : 'Call anyway', 'contacting them') };
+    } else {
+      const w = linkWarning(report, href, saferedirect);
+      dialog = w && { title: 'Wait, this link goes to', target: w.host, reasons: w.reasons, ...familyChoice(s, report, 'Open anyway', 'opening links'), ...(deps.previewLink && deps.canPreview?.() ? { preview: () => deps.previewLink!(href) } : {}) };
+    }
+    if (!dialog || (await guard('link', dialog))) win.open(url, contact ? '_self' : '_blank', 'noopener,noreferrer');
+  }
+
+  /** A form in a risky email sends what was typed to its address without any link being clicked. */
+  async function onSubmit(e: Event) {
+    const form = e.target;
+    if (stopped || !(form instanceof Element) || !form.closest(site.bodySelector)) return;
+    const s = deps.settings();
+    if (!s.clickProtection) return;
+    if (form.hasAttribute(BYPASS_ATTR)) return form.removeAttribute(BYPASS_ATTR);
+    const root = rootFor(form);
+    const report = root ? reports.get(site.keyOfRoot(root)) : undefined;
+    if (report && report.verdict === 'clear' && !report.notChecked) return;
+    stopEvent(e);
+    const action = form.getAttribute('action') ?? '';
+    const go = await guard('link', { title: 'Wait, this form sends what you typed to', target: safeUrl(action)?.hostname ?? (action || 'an unknown address'), reasons: ['Real companies don’t ask for passwords or card numbers inside an email.'], ...familyChoice(s, report, 'Send anyway', 'sending forms') });
+    if (!go) return;
+    form.setAttribute(BYPASS_ATTR, '');
+    (form as HTMLFormElement).requestSubmit();
   }
 
   const listener = (e: Event) => void onClick(e as MouseEvent);
+  const keyListener = (e: Event) => void onKey(e as KeyboardEvent);
+  const submitListener = (e: Event) => void onSubmit(e);
   doc.addEventListener('click', listener, true);
+  doc.addEventListener('auxclick', listener, true);
+  doc.addEventListener('keydown', keyListener, true);
+  doc.addEventListener('submit', submitListener, true);
   const isOurs = (n: Node) => n instanceof Element && (n.hasAttribute(BANNER_ATTR) || n.hasAttribute(BADGE_ATTR) || n.hasAttribute(PEEK_ATTR) || n.hasAttribute(CHIPS_ATTR) || n.hasAttribute('data-unmask-peek-card'));
   const observer = new (win as unknown as { MutationObserver: typeof MutationObserver }).MutationObserver((records) => {
     // Our own banners and badges being added must not trigger another pass. A removal is different:
@@ -419,6 +625,9 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
       later.cancel();
       observer.disconnect();
       doc.removeEventListener('click', listener, true);
+      doc.removeEventListener('auxclick', listener, true);
+      doc.removeEventListener('keydown', keyListener, true);
+      doc.removeEventListener('submit', submitListener, true);
       doc.removeEventListener('mouseover', hover, true);
       doc.querySelectorAll(`[${BANNER_ATTR}], [${BADGE_ATTR}], [${PEEK_ATTR}], [${CHIPS_ATTR}], [data-unmask-peek-card]`).forEach((n) => n.remove());
     },

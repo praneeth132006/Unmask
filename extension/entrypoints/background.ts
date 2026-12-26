@@ -32,7 +32,7 @@ async function ensureOffscreen(): Promise<void> {
   const existing = await (browser.runtime as unknown as ContextsApi).getContexts?.({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (existing?.length) return;
   creating ??= offscreen
-    .createDocument({ url: 'offscreen.html', reasons: ['DOM_PARSER'], justification: 'Parse the HTML of the email the user opened, when the mail page blocks parsing in the content script.' })
+    .createDocument({ url: 'offscreen.html', reasons: ['DOM_PARSER'], justification: 'Parse the HTML of the email the user opened, away from the mail page, so large emails and files cannot slow it down.' })
     .finally(() => (creating = null));
   await creating;
 }
@@ -40,8 +40,8 @@ async function ensureOffscreen(): Promise<void> {
 async function analyzeElsewhere(req: AnalyzeRequest): Promise<AnalyzeResponse> {
   // Firefox's background is a page with a DOM; Chrome's is a worker without one.
   if ((import.meta.env.FIREFOX || import.meta.env.SAFARI) && typeof DOMParser !== 'undefined') {
-    const [{ analyzeRawEmail }, { slimReport }] = await Promise.all([import('../src/core/analyze'), import('../src/lib/slimReport')]);
-    return { ok: true, report: slimReport(await analyzeRawEmail(req.raw, { history: req.history, protection: req.protection, radar: req.radar })) };
+    const [{ analyzeRawEmail }, { slimReport }, { decodeImageInBrowser }] = await Promise.all([import('../src/core/analyze'), import('../src/lib/slimReport'), import('../src/lib/imageDecode')]);
+    return { ok: true, report: slimReport(await analyzeRawEmail(req.raw, { history: req.history, protection: req.protection, radar: req.radar, decodeImage: decodeImageInBrowser })) };
   }
   await ensureOffscreen();
   return ((await browser.runtime.sendMessage({ ...req, target: 'offscreen' })) as AnalyzeResponse | undefined) ?? { ok: false, error: 'The analysis page did not answer.' };

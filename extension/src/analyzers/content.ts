@@ -139,8 +139,10 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     visibleText = `${(clone?.textContent ?? '').replace(/\s+/g, ' ')} ${email.text ?? ''}`;
 
     // Links
-    doc.querySelectorAll('a[href], area[href]').forEach((a) => {
-      const href = (a.getAttribute('href') ?? '').trim();
+    // Links drawn in SVG use xlink:href, and picture maps use <area>: both open like any other link.
+    doc.querySelectorAll('a, area').forEach((a) => {
+      const raw = (a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? '').trim();
+      const href = raw.startsWith('//') ? `https:${raw}` : raw;
       if (!href || href.startsWith('#') || /^mailto:|^tel:|^cid:/i.test(href)) return;
       const img = a.querySelector('img[alt]');
       const text = ((a.textContent ?? '').replace(/\s+/g, ' ').trim() || img?.getAttribute('alt') || '').slice(0, 200);

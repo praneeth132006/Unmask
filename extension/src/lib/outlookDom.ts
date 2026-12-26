@@ -118,7 +118,12 @@ export const OUTLOOK_SITE: MailSite = {
   bodyOf: (root) => root.querySelector(OWA_BODY),
   bodySelector: OWA_BODY,
   threadId: (doc) => {
-    const id = doc.querySelector('[data-convid]')?.getAttribute('data-convid') ?? new URL(doc.location?.href ?? 'about:blank').pathname.match(/\/id\/([^/]+)/)?.[1];
+    // The list comes first in the page, so a plain [data-convid] search finds its first row, not the open email.
+    const convid = (el: Element | null | undefined) => (el?.getAttribute('data-convid') ?? el?.querySelector('[data-convid]')?.getAttribute('data-convid')) || null;
+    const selected = doc.querySelectorAll('[role="option"][aria-selected="true"]');
+    const inPane = Array.from(doc.querySelectorAll('[data-convid]')).filter((el) => !el.closest('[role="listbox"], [role="option"]'));
+    const id = (selected.length === 1 ? convid(selected[0]) : null) ?? (selected.length === 0 && inPane.length === 1 ? convid(inPane[0]) : null) ?? new URL(doc.location?.href ?? 'about:blank').pathname.match(/\/id\/([^/]+)/)?.[1];
+    // Unknown is better than wrong: the verdict would land on someone else's email.
     return id ? `owa:${id}` : null;
   },
   inboxRows: (doc) =>

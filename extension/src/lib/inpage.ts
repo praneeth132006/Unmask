@@ -92,6 +92,26 @@ export function createBanner(doc: Document, opts: BannerOptions): HTMLElement {
   return h;
 }
 
+/** A quiet grey line above an email Unmask could not check. Without it, "not checked" looks the same as "fine". */
+export function createNotCheckedStrip(doc: Document, opts: { reason: string; onRetry?: () => void }): HTMLElement {
+  const { host: h, root } = host(
+    doc,
+    BANNER_ATTR,
+    `.b { margin: 8px 0 12px; padding: 8px 12px; border-radius: 8px; background: #f1f3f4; border: 1px solid #80868b; color: #202124; font-size: 13px; line-height: 1.4; display: flex; align-items: center; gap: 10px; }
+     .b span { flex: 1; }
+     button { border: 1px solid #5f6368; background: #fff; color: #202124; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 500; }`,
+  );
+  const box = el(doc, 'div', { className: 'b' }, el(doc, 'span', { text: `Unmask: not checked. ${opts.reason} That doesn’t mean it is safe.` }));
+  box.setAttribute('role', 'status');
+  if (opts.onRetry) {
+    const b = el(doc, 'button', { text: 'Try again' });
+    b.addEventListener('click', opts.onRetry);
+    box.append(b);
+  }
+  root.append(box);
+  return h;
+}
+
 export function createBadge(doc: Document, verdict: Exclude<Verdict, 'clear'>, reasons: string[]): HTMLElement {
   const p = PALETTE[verdict];
   const { host: h, root } = host(
