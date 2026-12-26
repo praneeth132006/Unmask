@@ -7,14 +7,18 @@ export interface PracticeItem {
   scam: boolean;
   raw: string;
   lesson: string;
+  topic?: 'home' | 'work';
 }
 
+import { MORE_PRACTICE } from './practiceMore';
+
 export const PRACTICE: PracticeItem[] = [
+ ...MORE_PRACTICE,
  {
   "id": "ceo-gift-cards-gmail",
   "scam": true,
   "raw": "Delivered-To: alex.morgan@example.org\nReceived: by 2002:a05:7300:1234 with SMTP id q1csp1; Mon, 19 Oct 2026 16:00:06 +0000\nReceived: from vps-3381.hostserv.example (unknown [203.0.113.77])\n        by mx.google.com with ESMTPS id x1si2\n        for <alex.morgan@example.org>; Mon, 19 Oct 2026 16:00:05 +0000\nAuthentication-Results: mx.google.com;\n       spf=softfail (google.com: domain of transitioning daniel.reyes.ceo@gmail.com does not designate 203.0.113.77 as permitted sender) smtp.mailfrom=daniel.reyes.ceo@gmail.com;\n       dmarc=fail (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com\nFrom: \"Daniel Reyes (CEO)\" <daniel.reyes.ceo@gmail.com>\nTo: alex.morgan@example.org\nSubject: Quick task\nDate: Mon, 19 Oct 2026 16:00:00 +0000\nMessage-ID: <20261019160000.4471@vps-3381.hostserv.example>\nX-Mailer: PHPMailer 6.8.0\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nAlex, are you available? I am in a meeting and need you to buy 5 Apple gift cards ($200 each) for a client today. Keep this confidential. Scratch the back and send me the codes by email.\nDaniel\n",
-  "lesson": "Your boss writing from a personal Gmail and asking for gift cards is always a scam. Call them on a number you already have."
+  "lesson": "Your boss writing from a personal Gmail and asking for gift cards is a common scam. Call them on a number you already have."
  },
  {
   "id": "fake-reply-bank-change",

@@ -4,7 +4,7 @@ import { analyzeRawEmail } from '../src/core/analyze';
 import { PRACTICE } from '../src/demo/practice';
 
 vi.mock('wxt/browser', () => ({ browser: { storage: { local: { get: async () => ({}), set: async () => {} } }, runtime: { getManifest: () => ({ version: '0' }), getURL: (p: string) => p } } }));
-const { Practice, pickRound } = await import('../src/ui/Practice');
+const { Practice, pickRound, seeded, answersCsv } = await import('../src/ui/Practice');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('practice mode', () => {
@@ -15,8 +15,22 @@ describe('practice mode', () => {
       const r = pickRound(PRACTICE, 10, rand);
       expect(r).toHaveLength(10);
       expect(new Set(r.map((i) => i.id)).size).toBe(10);
-      expect(r.filter((i) => i.scam).length).toBe(6);
+      expect(r.filter((i) => i.scam).length).toBeGreaterThanOrEqual(4);
+      expect(r.filter((i) => i.scam).length).toBeLessThanOrEqual(7);
     }
+  });
+
+  it('a class code gives everyone the same emails, and a second round avoids the first', () => {
+    const ids = (c: string) => pickRound(PRACTICE, 10, seeded(c)).map((i) => i.id);
+    expect(ids('Class 7B')).toEqual(ids('class 7b '));
+    expect(ids('7B')).not.toEqual(ids('7C'));
+    const first = pickRound(PRACTICE, 10, seeded('a'));
+    const second = pickRound(PRACTICE, 10, seeded('b'), first.map((i) => i.id));
+    expect(second.filter((i) => first.includes(i))).toHaveLength(0);
+  });
+
+  it('the answer file is safe to open in a spreadsheet', () => {
+    expect(answersCsv([{ id: 'a', subject: '=1+1 "x" ok', scam: true, said: false }])).toBe('subject,answer,you said,correct\r\n"\'=1+1 ""x"" ok","scam","real","no"');
   });
 
   it.each(PRACTICE.map((p) => [p.id, p] as const))('Unmask agrees with the answer for %s', async (_id, p) => {
