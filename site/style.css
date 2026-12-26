@@ -567,3 +567,11 @@ h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.06; letter-spacing: -0.
 .prose-narrow { max-width: 760px; } .prose-narrow h2 { font-size: 28px; margin: 32px 0 12px; } .prose-narrow p, .install-steps li { color: var(--text-2); }
 .install-steps { display: grid; gap: 10px; padding-left: 20px; }
 @media (max-width: 860px) { .lesson-grid, .rules-grid, .steps-row { grid-template-columns: minmax(0, 1fr); } .lesson { padding: 24px 20px; } .dom-form { flex-direction: column; } }
+
+/* Outlook add-in */
+.ol-notes { margin: 12px 0; padding: 10px 12px 10px 28px; border-left: 3px solid #b06000; background: rgba(227, 116, 0, .12); font-size: 13px; }
+.ol-facts { margin: 12px 0; font-size: 13px; }
+.ol-facts > div { margin: 4px 0; }
+.ol-facts dt { display: inline; opacity: .75; }
+.ol-facts dt::after { content: ": "; }
+.ol-facts dd { display: inline; margin: 0; overflow-wrap: anywhere; }

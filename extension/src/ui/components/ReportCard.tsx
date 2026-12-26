@@ -1,3 +1,4 @@
+import { mailBytes } from '../../core/parse';
 import { useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { Report } from '../../core/types';
@@ -27,7 +28,7 @@ function loadMeta(): ReportMeta {
 }
 
 async function sha256Of(raw: string | ArrayBuffer): Promise<{ emlSha256: string; emlSize: number }> {
-  const bytes = typeof raw === 'string' ? new TextEncoder().encode(raw) : new Uint8Array(raw);
+  const bytes = mailBytes(raw);
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
   return { emlSha256: Array.from(d, (b) => b.toString(16).padStart(2, '0')).join(''), emlSize: bytes.length };
 }
@@ -87,7 +88,7 @@ export function ReportCard({
       setNote({ ok: false, text: 'Could not copy to the clipboard.' });
     }
   };
-  const downloadEml = () => raw && download(`${base}.eml`, raw, 'message/rfc822');
+  const downloadEml = () => raw && download(`${base}.eml`, mailBytes(raw) as BlobPart, 'message/rfc822');
   const exportReport = async (format: ReportFormat) => {
     setBuilding(format);
     setNote(null);

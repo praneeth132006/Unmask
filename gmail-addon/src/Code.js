@@ -4,7 +4,7 @@
  * add-on's read-only permission and checked here, inside your own Google
  * account's Apps Script runtime; it is never sent to an Unmask server.
  */
-var COLORS = { high: '#d93025', suspicious: '#e37400', clear: '#188038' };
+var COLORS = { high: '#d93025', suspicious: '#e37400', clear: '#188038', unchecked: '#5f6368' };
 
 function onHomepage() {
   return CardService.newCardBuilder()
@@ -15,18 +15,30 @@ function onHomepage() {
 }
 
 async function onGmailMessageOpen(e) {
-  GmailApp.setCurrentMessageAccessToken(e.gmail.accessToken);
-  var message = GmailApp.getMessageById(e.gmail.messageId);
-  var raw = message.getRawContent();
-  if (raw.length > 4 * 1024 * 1024) raw = raw.slice(0, 4 * 1024 * 1024);
-  // The engine never waits on timers or the network, so the V8 runtime settles it within this call.
-  var result = await Unmask.check(raw);
-  return buildCard_(result, message.getSubject());
+  try {
+    GmailApp.setCurrentMessageAccessToken(e.gmail.accessToken);
+    var message = GmailApp.getMessageById(e.gmail.messageId);
+    // The engine never waits on timers or the network, so the V8 runtime settles it within this call.
+    var result = await Unmask.check(message.getRawContent());
+    return buildCard_(result, message.getSubject());
+  } catch (err) {
+    console.error(err);
+    return problemCard_();
+  }
+}
+
+/** Never leave a blank card: someone may read silence as "nothing wrong". */
+function problemCard_() {
+  return CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Not checked'))
+    .addSection(CardService.newCardSection().addWidget(CardService.newTextParagraph().setText(
+      'Unmask couldn’t check this email. Treat it as unchecked: don’t open links or files in it unless you were expecting it. Close the email and open it again to retry.')))
+    .build();
 }
 
 function buildCard_(r, subject) {
   var header = CardService.newCardHeader()
-    .setTitle(r.label + ' · ' + r.score + '/100')
+    .setTitle(r.verdict === 'unchecked' ? r.label : r.label + ' · ' + r.score + '/100')
     .setSubtitle(subject || '(no subject)');
   var summary = CardService.newCardSection()
     .addWidget(CardService.newDecoratedText().setTopLabel('In plain words').setText('<b><font color="' + COLORS[r.verdict] + '">' + escape_(r.headline) + '</font></b>').setWrapText(true));
@@ -43,6 +55,7 @@ function buildCard_(r, subject) {
     });
     card.addSection(flags);
   }
+  if (r.notes.length) card.addSection(CardService.newCardSection().setHeader('Not checked').addWidget(CardService.newTextParagraph().setText(r.notes.map(escape_).join('<br>'))));
   card.addSection(CardService.newCardSection().addWidget(CardService.newTextParagraph().setText(
     '<font color="#5f6368">Checked in your own Google account. Nothing was sent to Unmask. Unmask never says an email is “safe”.</font>')));
   return card.build();

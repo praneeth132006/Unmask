@@ -12,6 +12,7 @@ import { startProtection, messageKey } from '../src/lib/gmailProtect';
 import type { StoredVerdict } from '../src/lib/protect';
 import { alive, startBridge, type BridgeRuntime } from '../src/lib/gmailBridge';
 import { reportPhishingInGmail } from '../src/lib/gmailActions';
+import { mailText } from '../src/core/parse';
 import { candidateUrls, describeResponse, findIkInHtml, looksLikeRawEmail, parseOriginalPage, type Attempt } from '../src/lib/gmailRaw';
 
 const VERDICTS_KEY = 'unmask:verdicts';
@@ -163,7 +164,7 @@ interface Fetched {
 async function fetchText(url: string): Promise<Fetched> {
   try {
     const res = await fetch(url, { credentials: 'include', redirect: 'follow' });
-    return { status: res.status, finalUrl: res.url || url, contentType: res.headers.get('content-type') ?? '', body: await res.text(), via: 'page' };
+    return { status: res.status, finalUrl: res.url || url, contentType: res.headers.get('content-type') ?? '', body: mailText(await res.arrayBuffer()), via: 'page' };
   } catch (pageErr) {
     if (!alive(() => browser.runtime as unknown as BridgeRuntime)) throw new Error('Unmask was reloaded. Reload this Gmail tab.');
     const res = (await browser.runtime.sendMessage({ type: 'unmask:bg-fetch', url } satisfies BackgroundFetchRequest)) as BackgroundFetchResponse | undefined;

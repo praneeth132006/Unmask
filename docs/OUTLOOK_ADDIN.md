@@ -9,6 +9,12 @@ The add-in adds **Check with Unmask** to Outlook on the web, Windows, Mac and th
 
 Outlook on the web → **Get add-ins → My add-ins → Add a custom add-in → Add from URL**, paste the manifest address. It then also appears in Outlook mobile for the same account.
 
+## What it checks
+
+The sender, the headers when Outlook shares them, links, wording and the **names** of attached files. Files aren't opened, and the pane says so. It works in shared mailboxes and can be pinned, so it follows you from email to email.
+
+If your network filters web traffic, allow `praneeth132006.github.io` (the pane) and `appsforoffice.microsoft.com` (Microsoft's add-in script).
+
 ## Get it listed on AppSource (yes, you can apply)
 
 Listing is free. It needs a Microsoft account of your own, so these steps are yours to do:

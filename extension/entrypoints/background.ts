@@ -1,3 +1,4 @@
+import { mailText } from '../src/core/parse';
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { PEEK_KEY, type PendingPeek } from '../src/lib/messages';
@@ -169,7 +170,7 @@ export default defineBackground(() => {
     }
     fetch(req.url, { credentials: 'include', redirect: 'follow' })
       .then(async (res) => {
-        const body = await res.text();
+        const body = mailText(await res.arrayBuffer());
         sendResponse({ ok: true, status: res.status, finalUrl: res.url || req.url, contentType: res.headers.get('content-type') ?? '', body } satisfies BackgroundFetchResponse);
       })
       .catch((err: unknown) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) } satisfies BackgroundFetchResponse));

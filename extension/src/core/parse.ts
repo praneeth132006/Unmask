@@ -26,10 +26,31 @@ function toBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array {
 }
 
 /**
+ * An email's bytes as text that can cross between extension parts. Mail in an older character set isn't valid UTF-8;
+ * reading it as if it were loses its letters for good. Those emails keep every byte: each one above 127 becomes the
+ * private character U+F700 + byte ("x-user-defined"), which `mailBytes` turns back.
+ */
+export function mailText(bytes: ArrayBuffer | Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('x-user-defined').decode(bytes);
+  }
+}
+
+/** The email's own bytes, whichever way `mailText` wrote them. */
+export function mailBytes(raw: string | ArrayBuffer | Uint8Array): Uint8Array {
+  if (typeof raw !== 'string') return toBytes(raw);
+  if (!/[\uf780-\uf7ff]/.test(raw) || /[\u0080-\uf77f\uf800-\uffff]/.test(raw)) return new TextEncoder().encode(raw);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0) & 0xff);
+}
+
+/**
  * Files saved by other programs: UTF-16 text, a byte-order mark, blank lines before the headers, or old Mac line
  * ends. Each would hide the headers. Anything normal is returned untouched, so signatures still match byte for byte.
  */
 export function normalizeRaw(raw: string | ArrayBuffer | Uint8Array): string | ArrayBuffer | Uint8Array {
+  if (typeof raw === 'string' && /[\uf780-\uf7ff]/.test(raw)) raw = mailBytes(raw);
   if (typeof raw === 'string') {
     let s = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
     if (/^\s*[\r\n]/.test(s.slice(0, 200))) s = s.replace(/^\s+/, '');

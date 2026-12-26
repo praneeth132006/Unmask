@@ -36,4 +36,4 @@ This builds `gmail-addon/dist` (Engine.js, Code.js, appsscript.json) and runs th
 
 ## Status
 
-Built and tested in a simulated Apps Script runtime. **Not yet run in real Apps Script or published**: that needs the steps above from the project owner's Google account. Attachments aren't opened in the add-on yet.
+Built and tested in a simulated Apps Script runtime. **Not yet run in real Apps Script or published**: that needs the steps above from the project owner's Google account. Attached files are listed by name and not opened; the card says so. If a check fails, the card says the email wasn't checked.

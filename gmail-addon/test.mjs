@@ -21,4 +21,11 @@ for (const [file, want] of cases) {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${file}: ${r.verdict} ${r.score} (want ${want})`);
 }
+// Scam text after a large file must still be read.
+const pad = Array(80_000).fill('A'.repeat(76)).join('\r\n');
+const late = ['From: PayPal <x@evil.example>', 'Subject: Hi', 'Content-Type: multipart/mixed; boundary="q"', '', '--q', 'Content-Type: application/pdf; name="big.pdf"', 'Content-Transfer-Encoding: base64', '', pad, '--q', 'Content-Type: text/html', '', '<p>Your account is limited. Verify your password within 24 hours: <a href="https://paypa1-secure.top/login">paypal.com</a></p>', '--q--'].join('\r\n');
+const t = Date.now(), big = await check(late);
+const fine = big.verdict !== 'clear' && big.flags.some((f) => /PayPal/.test(f.title)) && big.notes.some((n) => n.includes('big.pdf'));
+if (!fine) failed++;
+console.log(`${fine ? 'PASS' : 'FAIL'}  scam text after a 6 MB file: ${big.verdict} ${big.score} in ${Date.now() - t} ms, ${big.notes.join(' ')}`);
 process.exit(failed ? 1 : 0);
