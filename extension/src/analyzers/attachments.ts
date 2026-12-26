@@ -52,7 +52,7 @@ function f(id: string, severity: Severity, label: string): LinkFlag {
   return { id, severity, label };
 }
 
-export async function inspectAttachment(a: ParsedAttachment): Promise<AttachmentInfo> {
+export async function inspectAttachment(a: ParsedAttachment, lookInside = true): Promise<AttachmentInfo> {
   const ext = extensionOf(a.filename);
   const flags: LinkFlag[] = [];
   const inline = a.related || (a.disposition === 'inline' && a.mimeType.startsWith('image/'));
@@ -93,7 +93,7 @@ export async function inspectAttachment(a: ParsedAttachment): Promise<Attachment
   }
 
   // Inline images are body decoration; everything else gets looked inside.
-  const deep = inline ? null : await inspectContents(a.content, ext, a.mimeType);
+  const deep = inline || !lookInside ? null : await inspectContents(a.content, ext, a.mimeType);
   if (deep) for (const fl of deep.flags) if (!flags.some((x) => x.id === fl.id)) flags.push(fl);
   // Unmask did read inside this archive, so "contents could not be checked" no longer applies.
   if (deep?.contents.kind === 'archive' && deep.contents.files.length) flags.splice(0, flags.length, ...flags.filter((x) => x.id !== 'archive'));
@@ -103,7 +103,7 @@ export async function inspectAttachment(a: ParsedAttachment): Promise<Attachment
 
   // Deep, local-only analysis: structure, hidden code, every link, and fingerprints for lookups.
   let forensics: FileForensics | undefined;
-  if (!inline) {
+  if (!inline && lookInside) {
     try {
       forensics = await analyzeFile(a.content, a.filename);
     } catch {
@@ -151,8 +151,22 @@ function mergeContents(base: AttachmentContents | undefined, forensics: FileFore
 
 const POINTS: Record<Severity, number> = { good: 0, info: 0, low: 4, medium: 10, high: 22, critical: 35 };
 
-export async function analyzeAttachments(list: ParsedAttachment[]): Promise<{ attachments: AttachmentInfo[]; findings: Finding[]; links: RawLink[] }> {
-  const attachments = await Promise.all(list.map(inspectAttachment));
+const MAX_FILES = 50;
+const MAX_FILE_TIME_MS = 4000;
+
+export async function analyzeAttachments(list: ParsedAttachment[]): Promise<{ attachments: AttachmentInfo[]; findings: Finding[]; links: RawLink[]; unchecked: string[] }> {
+  const attachments: AttachmentInfo[] = [];
+  const unchecked: string[] = [];
+  const started = Date.now();
+  // One at a time, with a shared time limit, so a pile of crafted files can't hold things up.
+  for (const [i, a] of list.entries()) {
+    if (i >= MAX_FILES || Date.now() - started > MAX_FILE_TIME_MS) {
+      unchecked.push(`${list.length - i} attached ${list.length - i === 1 ? 'file wasn’t' : 'files weren’t'} looked inside: ${i >= MAX_FILES ? 'there are too many' : 'the others took too long'}.`);
+      attachments.push(...(await Promise.all(list.slice(i).map((rest) => inspectAttachment(rest, false)))));
+      break;
+    }
+    attachments.push(await inspectAttachment(a));
+  }
   // Links inside files go through the same checks as links in the body.
   const links: RawLink[] = attachments.flatMap((att) => (att.contents?.links ?? []).map((href) => ({ href, text: '', source: 'attachment' as const, origin: att.filename })));
   const findings: Finding[] = [];
@@ -171,5 +185,5 @@ export async function analyzeAttachments(list: ParsedAttachment[]): Promise<{ at
       detail: att.flags.map((fl) => fl.label).join('; '),
     });
   }
-  return { attachments, findings, links };
+  return { attachments, findings, links, unchecked };
 }

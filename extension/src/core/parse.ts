@@ -27,12 +27,12 @@ function toBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array {
 
 /** Gmail's "Show original" page and copy/paste often lose the CR in CRLF; postal-mime handles both. */
 export async function parseEmail(raw: string | ArrayBuffer | Uint8Array): Promise<ParsedEmail> {
-  const email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' });
+  const email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer', forceRfc822Attachments: true });
 
   const attachments: ParsedAttachment[] = email.attachments.map((a, i) => {
     const content = toBytes(a.content);
     return {
-      filename: a.filename ?? (/text\/calendar/i.test(a.mimeType) ? 'invite.ics' : `attachment-${i + 1}`),
+      filename: a.filename ?? (/message\/rfc822/i.test(a.mimeType) ? 'attached email.eml' : /text\/calendar/i.test(a.mimeType) ? 'invite.ics' : `attachment-${i + 1}`),
       mimeType: a.mimeType,
       size: content.byteLength,
       disposition: a.disposition,
@@ -58,6 +58,44 @@ export async function parseEmail(raw: string | ArrayBuffer | Uint8Array): Promis
     text: email.text ?? null,
     attachments,
   };
+}
+
+const MAIL_HEADERS = new Set(['from', 'to', 'subject', 'date', 'received', 'message-id', 'return-path', 'delivered-to', 'reply-to', 'mime-version', 'cc', 'sender']);
+
+/**
+ * Why this input can't be judged as an email, in plain words, or null when it can.
+ * "Nothing looks wrong" about an empty file or a photo would be a false all-clear.
+ */
+export function unreadableReason(raw: string | ArrayBuffer | Uint8Array, email: ParsedEmail | null): string | null {
+  const head = typeof raw === 'string' ? Uint8Array.from(raw.slice(0, 8), (c) => c.charCodeAt(0) & 0xff) : toBytes(raw).subarray(0, 8);
+  const size = typeof raw === 'string' ? raw.trim().length : toBytes(raw).length;
+  if (!size) return 'The file is empty.';
+  if (head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0) return 'This is an Outlook .msg file, which Unmask can’t read yet. In Outlook, save the email as .eml, or copy its message source and paste it here.';
+  if (!email) return 'This email is built in a way Unmask couldn’t read. Normal emails aren’t.';
+  if (!email.headers.some((h) => MAIL_HEADERS.has(h.key))) return 'This doesn’t look like an email: it has no sender, subject or date lines.';
+  const hasBody = Boolean(email.text?.trim() || email.html?.trim());
+  if (!hasBody && email.attachments.some((a) => isSealed(a))) return 'This email is encrypted, so Unmask can’t see what it says.';
+  return null;
+}
+
+/** S/MIME or PGP data: the message is inside, but only the recipient's key opens it. */
+function isSealed(a: ParsedAttachment): boolean {
+  return /pkcs7-mime|pgp-encrypted/i.test(a.mimeType) || /\.(p7m|pgp|gpg)$/i.test(a.filename);
+}
+
+/** Parts of the email that nothing looked inside, for "What Unmask couldn't check". */
+export function unreadParts(email: ParsedEmail): string[] {
+  const out: string[] = [];
+  for (const a of email.attachments) {
+    if (isSealed(a)) out.push(`${a.filename} is encrypted, so its contents weren’t checked.`);
+    else if (/ms-tnef/i.test(a.mimeType) || /^winmail\.dat$/i.test(a.filename)) out.push(`${a.filename} is an Outlook package. The files inside it weren’t checked.`);
+    else if (/\.msg$/i.test(a.filename) || /ms-outlook/i.test(a.mimeType)) out.push(`${a.filename} is an email saved by Outlook. Unmask can’t open .msg files, so it wasn’t checked.`);
+  }
+  return out;
+}
+
+export function isAttachedEmail(a: ParsedAttachment): boolean {
+  return /message\/rfc822/i.test(a.mimeType) || /\.eml$/i.test(a.filename);
 }
 
 export function getHeaders(email: ParsedEmail, key: string): string[] {

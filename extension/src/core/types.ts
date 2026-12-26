@@ -262,4 +262,10 @@ export interface Report {
   findings: Finding[];
   score: number;
   verdict: Verdict;
+  /** Set when the email couldn't be judged at all; a "clear" verdict then means "Not checked", never "nothing wrong". */
+  notChecked?: string;
+  /** Parts that weren't checked, each a plain sentence. */
+  unchecked?: string[];
+  /** Emails attached to this one ("forward as attachment"), analyzed the same way. */
+  attachedEmails?: { filename: string; report: Report }[];
 }

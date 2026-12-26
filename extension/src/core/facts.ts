@@ -44,8 +44,14 @@ export function peekPrivacyLines(r: Report): string[] {
   return lines;
 }
 
+/** Unmask couldn't read this one, so it has no opinion on it. */
+export function isNotChecked(r: Report): boolean {
+  return r.verdict === 'clear' && Boolean(r.notChecked);
+}
+
 /** The verdict's name. "No red flags" only when there is truly nothing to point out. */
 export function verdictLabel(r: Report): string {
+  if (isNotChecked(r)) return 'Not checked';
   if (r.verdict === 'high') return 'High risk';
   if (r.verdict === 'suspicious') return 'Suspicious';
   return r.findings.some((f) => f.points > 0) ? 'Low risk' : 'No red flags';

@@ -1,11 +1,11 @@
-import { parseEmail } from './parse';
+import { isAttachedEmail, parseEmail, unreadableReason, unreadParts } from './parse';
 import { mergeFindings, scoreFindings, sortFindings } from './score';
 import { registrableDomain } from '../lib/domain';
-import type { Finding, Forensics, Report } from './types';
-import { analyzeAuth } from '../analyzers/auth';
+import type { Finding, Forensics, ParsedEmail, Report } from './types';
+import { analyzeAuth, NO_AUTH } from '../analyzers/auth';
 import { analyzeSender } from '../analyzers/sender';
 import { analyzeContent } from '../analyzers/content';
-import { analyzeLinks } from '../analyzers/links';
+import { analyzeLinks, MAX_LINKS } from '../analyzers/links';
 import { analyzeAttachments } from '../analyzers/attachments';
 import { analyzeTrackers } from '../analyzers/trackers';
 import { analyzeBec } from '../analyzers/bec';
@@ -39,55 +39,157 @@ export interface AnalyzeOptions {
   decodeImage?: ImageDecoder;
 }
 
+/** Emails inside emails are followed this many levels down. */
+const MAX_EMAIL_DEPTH = 2;
+
+/** A report that says only "couldn't check this", and why. */
+function notCheckedReport(email: ParsedEmail | null, reason: string): Report {
+  return {
+    email: email ?? { headers: [], from: null, sender: null, replyTo: [], returnPath: null, to: [], subject: '', date: null, messageId: null, html: null, text: null, attachments: [] },
+    auth: { ...NO_AUTH },
+    forensics: { hops: [], originIp: null, dkim: [], arc: [], arcProblem: null },
+    links: [],
+    attachments: [],
+    hidden: [],
+    trackers: { pixels: [], trackedLinkCount: 0, services: [], remoteImages: 0 },
+    previewText: '',
+    qrCodes: [],
+    annotatedHtml: null,
+    findings: [],
+    score: 0,
+    verdict: 'clear',
+    notChecked: reason,
+  };
+}
+
+/** What an attached email's verdict means for the email carrying it. */
+function attachedEmailFindings(list: NonNullable<Report['attachedEmails']>): Finding[] {
+  return list.flatMap(({ filename, report }): Finding[] => {
+    if (report.verdict === 'clear') return [];
+    const high = report.verdict === 'high';
+    const why = report.findings.filter((f) => f.points > 0).slice(0, 3).map((f) => f.title);
+    return [{
+      id: `attached-email-${high ? 'high' : 'suspicious'}`,
+      category: 'attachments',
+      severity: high ? 'critical' : 'medium',
+      points: high ? Math.max(40, Math.min(report.score, 60)) : 20,
+      title: high ? 'The email attached to this one looks like a scam' : 'The email attached to this one looks suspicious',
+      detail: `${filename}${report.email.from ? `, from ${report.email.from.address}` : ''}: ${why.join('; ')}.`,
+      plain: high ? 'The email attached to it looks like a scam.' : 'The email attached to it has warning signs.',
+      target: { kind: 'tab', tab: 'attachments' },
+    }];
+  });
+}
+
 /**
  * Full local analysis of a raw email. Makes no network requests: everything
  * here runs on the user's machine. Online checks are added later with
  * `withExtraFindings`.
+ *
+ * Every check runs on its own: an email crafted to make one of them fail
+ * still gets the results of all the others, and the report says what is missing.
  */
-export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, opts: AnalyzeOptions = {}): Promise<Report> {
-  const email = await parseEmail(raw);
-  const hops = deliveryPath(getHeaders(email, 'received'));
-  const { auth, findings: authFindings } = analyzeAuth(email, hops);
+export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, opts: AnalyzeOptions = {}, depth = 0): Promise<Report> {
+  let email: ParsedEmail;
+  try {
+    email = await parseEmail(raw);
+  } catch {
+    return notCheckedReport(null, unreadableReason(raw, null)!);
+  }
+  const unreadable = unreadableReason(raw, email);
+  if (unreadable) return notCheckedReport(email, unreadable);
+
+  const failed: string[] = [];
+  const attempt = <T>(what: string, fallback: T, fn: () => T): T => {
+    try {
+      return fn();
+    } catch {
+      failed.push(what);
+      return fallback;
+    }
+  };
+  const attemptAsync = async <T>(what: string, fallback: T, fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch {
+      failed.push(what);
+      return fallback;
+    }
+  };
+
+  const hops = attempt('delivery path', [], () => deliveryPath(getHeaders(email, 'received')));
+  const { auth, findings: authFindings } = attempt('sender verification', { auth: { ...NO_AUTH }, findings: [] }, () => analyzeAuth(email, hops));
   const rawMessage = splitRawMessage(raw);
-  const signatures = await readDkimSignatures(rawMessage);
-  const arc = readArcChain(rawMessage);
-  const forensics: Forensics = { hops, originIp: originIp(hops, getHeaders(email, 'x-originating-ip')[0]), dkim: signatures.map(publicInfo), arc: arc.sets, arcProblem: arc.problem };
-  const pathFindings = [...receivedFindings(hops, email.date), ...dkimFindings(signatures, rawMessage, auth, entryHop(hops)?.time ?? null, email.from?.domain ?? ''), ...arcFindings(arc.sets, arc.problem, auth), ...identityFindings(email, rawMessage, auth)];
-  pathFindings.push(...replayFindings(email, auth, signatures, pathFindings));
+  const signatures = await attemptAsync('signatures', [], () => readDkimSignatures(rawMessage));
+  const arc = attempt('forwarding record', { sets: [], problem: null }, () => readArcChain(rawMessage));
+  const forensics: Forensics = { hops, originIp: attempt('delivery path', null, () => originIp(hops, getHeaders(email, 'x-originating-ip')[0])), dkim: signatures.map(publicInfo), arc: arc.sets, arcProblem: arc.problem };
+  const pathFindings = [
+    ...attempt('delivery path', [], () => receivedFindings(hops, email.date)),
+    ...attempt('signatures', [], () => dkimFindings(signatures, rawMessage, auth, entryHop(hops)?.time ?? null, email.from?.domain ?? '')),
+    ...attempt('forwarding record', [], () => arcFindings(arc.sets, arc.problem, auth)),
+    ...attempt('sender identity', [], () => identityFindings(email, rawMessage, auth)),
+  ];
+  pathFindings.push(...attempt('replayed email', [], () => replayFindings(email, auth, signatures, pathFindings)));
   // A replayed email passes DMARC by design, so passing proves nothing here.
   if (pathFindings.some((f) => f.id === 'dkim-replay')) authFindings.splice(0, authFindings.length, ...authFindings.filter((f) => f.id !== 'dmarc-pass'));
   // A verified sender whose replies go to webmail is usually a small newsletter, not an impostor:
   // still worth knowing, but not a high-risk sign on its own.
   const platformSender = auth.dmarc === 'pass' && email.from !== null && PLATFORMS.has(registrableDomain(email.from.domain));
-  const senderFindings = analyzeSender(email).map((f) =>
+  const senderFindings = attempt('sender', [], () => analyzeSender(email)).map((f) =>
     f.id === 'reply-to-mismatch' && platformSender
       ? { ...f, severity: 'info' as const, points: 0, detail: `${f.detail} Normal for shares and invites: the platform sends the email, and replies go to the person who shared.` }
       : f.id === 'reply-to-mismatch' && f.severity === 'high' && auth.dmarc === 'pass'
       ? { ...f, severity: 'medium' as const, points: 10, detail: `${f.detail} The sender's domain is verified, so this is common for small newsletters; be careful if it asks for money or details.` }
       : f,
   );
-  const content = analyzeContent(email);
-  const { attachments, findings: attachmentFindings, links: fileLinks } = await analyzeAttachments(email.attachments);
-  const qrCodes = await findQrCodes(email, opts.decodeImage);
-  const invites = readInvites(email);
-  const { links, findings: linkFindings } = analyzeLinks([...content.links, ...fileLinks, ...calendarLinks(invites), ...qrLinks(qrCodes)], email.from?.domain ?? '');
+  const content = attempt('text', { findings: [], hidden: [], annotatedHtml: null, links: [], visibleText: email.text ?? '' }, () => analyzeContent(email));
+  const files = await attemptAsync('attachments', { attachments: [], findings: [], links: [], unchecked: [] }, () => analyzeAttachments(email.attachments));
+  const { attachments, findings: attachmentFindings, links: fileLinks } = files;
+  const qrCodes = await attemptAsync('QR codes', [], () => findQrCodes(email, opts.decodeImage));
+  const invites = attempt('calendar invite', [], () => readInvites(email));
+  const rawLinks = [...content.links, ...fileLinks, ...attempt('calendar invite', [], () => calendarLinks(invites)), ...qrLinks(qrCodes)];
+  const { links, findings: linkFindings } = attempt('links', { links: [], findings: [] }, () => analyzeLinks(rawLinks, email.from?.domain ?? ''));
   // Runs on the body already marked for hidden text, and marks each tracking pixel in it too.
-  const { trackers, findings: trackerFindings, annotatedHtml } = analyzeTrackers(content.annotatedHtml ?? email.html, links.filter((l) => l.source === 'html' || l.source === 'text'));
-  const becFindings = analyzeBec(email, content.visibleText);
-  const abuse = platformAbuseFindings(email, content.visibleText, auth, links);
+  const { trackers, findings: trackerFindings, annotatedHtml } = attempt('trackers', { trackers: { pixels: [], trackedLinkCount: 0, services: [], remoteImages: 0 }, findings: [], annotatedHtml: null }, () => analyzeTrackers(content.annotatedHtml ?? email.html, links.filter((l) => l.source === 'html' || l.source === 'text')));
+  const becFindings = attempt('payment requests', [], () => analyzeBec(email, content.visibleText));
+  const abuse = attempt('scam patterns', [], () => platformAbuseFindings(email, content.visibleText, auth, links));
   // The platform-abuse finding already explains the phone number; don't count it twice.
-  const techniqueFindings = [...(abuse.length ? [] : callbackFindings(email, content.visibleText, auth)), ...abuse, ...consentLureFindings(content.visibleText, links), ...clickFixFindings(content.visibleText, email, attachments), ...archivePasswordFindings(content.visibleText, email.subject, attachments), ...obfuscationFindings(email.html, content.visibleText), ...jobScamFindings(email, content.visibleText, auth), ...calendarFindings(email, auth, invites), ...ruleFindings({ email, visibleText: content.visibleText, auth, hasLinkLike: links.length > 0 || attachments.some((a) => !a.inline) })];
+  const techniqueFindings = [
+    () => (abuse.length ? [] : callbackFindings(email, content.visibleText, auth)),
+    () => abuse,
+    () => consentLureFindings(content.visibleText, links),
+    () => clickFixFindings(content.visibleText, email, attachments),
+    () => archivePasswordFindings(content.visibleText, email.subject, attachments),
+    () => obfuscationFindings(email.html, content.visibleText),
+    () => jobScamFindings(email, content.visibleText, auth),
+    () => calendarFindings(email, auth, invites),
+    () => ruleFindings({ email, visibleText: content.visibleText, auth, hasLinkLike: links.length > 0 || attachments.some((a) => !a.inline) }),
+  ].flatMap((check) => attempt<Finding[]>('scam patterns', [], check));
   const pressure = [...content.findings, ...becFindings].some((f) => ['credential-request', 'html-form', 'urgency', 'bec-bank-change', 'bec-payment', 'bec-gift-card'].includes(f.id));
-  const fakeLogoFindings = logoFindings(email, await findBrandLogos(email, opts.decodeImage), pressure);
-  const protectFindings = opts.protection ? protectionFindings(email, auth, links, opts.protection) : [];
+  const logos = await attemptAsync('logos', [], () => findBrandLogos(email, opts.decodeImage));
+  const fakeLogoFindings = attempt('logos', [], () => logoFindings(email, logos, pressure));
+  const protectFindings = opts.protection ? attempt('protection list', [], () => protectionFindings(email, auth, links, opts.protection!)) : [];
   const verifiedTrusted = protectFindings.some((f) => f.id === 'trusted-sender' && f.points < 0);
   // A verified trusted sender is by definition not a stranger.
-  const pastFindings = (opts.history ? historyFindings(email, opts.history, senderTraits(email, auth, hops, links)) : []).filter((f) => !(verifiedTrusted && f.id === 'first-contact'));
+  const pastFindings = (opts.history ? attempt('sender history', [], () => historyFindings(email, opts.history!, senderTraits(email, auth, hops, links))) : []).filter((f) => !(verifiedTrusted && f.id === 'first-contact'));
 
   // Compared on this device: the reported fingerprints were downloaded, nothing about this email is sent.
-  const radarHits = opts.radar?.entries.length && !verifiedTrusted ? radarFindings(matchRadar(await radarIndicators({ email, links, attachments }), opts.radar)) : [];
+  const radarHits = opts.radar?.entries.length && !verifiedTrusted ? await attemptAsync('Scam radar', [], async () => radarFindings(matchRadar(await radarIndicators({ email, links, attachments }), opts.radar!))) : [];
 
-  const findings = sortFindings([...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits]);
+  // "Forward as attachment": the email that matters is the one inside.
+  const attachedEmails: NonNullable<Report['attachedEmails']> = [];
+  const inner = email.attachments.filter(isAttachedEmail);
+  if (depth < MAX_EMAIL_DEPTH) for (const a of inner.slice(0, 5)) attachedEmails.push({ filename: a.filename, report: await analyzeRawEmail(a.content, opts, depth + 1) });
+
+  const unchecked = [...unreadParts(email), ...files.unchecked];
+  if (inner.length > attachedEmails.length) unchecked.push('An email attached inside this one was too deep to check.');
+  for (const a of attachedEmails) if (a.report.notChecked) unchecked.push(`${a.filename}: ${a.report.notChecked}`);
+  if (rawLinks.length > MAX_LINKS) unchecked.push(`Only the first ${MAX_LINKS} links were checked.`);
+  if (failed.length) unchecked.push(`${failed.length === 1 ? 'One check' : 'Some checks'} couldn’t run on this email: ${[...new Set(failed)].join(', ')}.`);
+  // Real mail doesn't break the checks; an email that does was probably built to.
+  const failedFinding: Finding[] = failed.length ? [{ id: 'check-failed', category: 'content', severity: 'medium', points: 10, title: 'Part of this email is malformed, so a check couldn’t run', detail: `Not checked: ${[...new Set(failed)].join(', ')}. Scammers sometimes break an email on purpose to get past checks.`, plain: 'Part of it is broken in a way that stops checks from working.' }] : [];
+
+  const findings = sortFindings([...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding]);
   const { score, verdict } = scoreFindings(findings);
 
   return {
@@ -104,6 +206,8 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
     findings,
     score,
     verdict,
+    ...(unchecked.length ? { unchecked } : {}),
+    ...(attachedEmails.length ? { attachedEmails } : {}),
   };
 }
 

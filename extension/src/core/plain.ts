@@ -109,6 +109,13 @@ export function plainSummary(report: Report): PlainSummary {
       action: 'Before you click anything or send money, check with the sender another way, such as a phone call or their official app.',
     };
   }
+  if (report.notChecked) {
+    return {
+      headline: 'Unmask couldn’t check this email.',
+      reasons: [report.notChecked],
+      action: 'Not checked doesn’t mean safe. Don’t click, pay or reply until you have confirmed it with the sender another way.',
+    };
+  }
   return {
     headline: trusted ? 'This email is from a sender on your trusted list.' : reasons.length ? 'Nothing serious found. Worth knowing:' : 'Nothing looks wrong with this email.',
     reasons: reasons.length ? reasons : known ? ['You often get email from this sender.'] : [],

@@ -92,6 +92,9 @@ export function forgedAuthResults(email: ParsedEmail, hops: DeliveryHop[]): stri
   });
 }
 
+/** No authentication results to go by. */
+export const NO_AUTH: Readonly<AuthSummary> = { server: null, spf: 'unknown', spfDomain: null, dkim: 'unknown', dkimDomains: [], dmarc: 'unknown', dmarcDomain: null, raw: null };
+
 export function summariseAuth(email: ParsedEmail, hops: DeliveryHop[] = deliveryPath(getHeaders(email, 'received'))): AuthSummary {
   const forged = new Set(forgedAuthResults(email, hops));
   const headers = getHeaders(email, 'authentication-results').filter((h) => !forged.has(h));
