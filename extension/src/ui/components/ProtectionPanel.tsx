@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, suggestTrusted, withManaged, withoutManaged, type ProtectionList } from '../../analyzers/protection';
+import { EMPTY_PROTECTION, MAX_BRANDS, MAX_PEOPLE, mergeProtection, parseSupplierRows, sanitizeProtection, suggestTrusted, withManaged, withoutManaged, type ProtectionList } from '../../analyzers/protection';
 import { EMPTY_HISTORY, type SenderHistory } from '../../analyzers/history';
 import { loadHistory } from '../../lib/historyStore';
 import { isEmptyProtection, loadOwnProtection, onProtectionChanged, readManagedList, updateProtection } from '../../lib/protectionStore';
@@ -68,6 +68,9 @@ export function ProtectionPanel({ settings, onSettings }: { settings?: Settings;
   /** A family set-up read from a file, waiting for a yes. */
   const [setup, setSetup] = useState<FamilySetup | null>(null);
   const [withFamily, setWithFamily] = useState(true);
+  const [undo, setUndo] = useState<{ what: string; back: () => void } | null>(null);
+  const [rows, setRows] = useState('');
+  const [trustError, setTrustError] = useState(false);
 
   useEffect(() => {
     void loadOwnProtection().then(setList);
@@ -76,6 +79,7 @@ export function ProtectionPanel({ settings, onSettings }: { settings?: Settings;
     return onProtectionChanged(() => void loadOwnProtection().then(setList));
   }, []);
 
+  const preview = rows.trim() ? parseSupplierRows(rows) : null;
   const ownKept = withoutManaged(list, managed);
   const suggestions = suggestTrusted(history, withManaged(list, managed));
   const trust = (addresses: string[]) => void update((l) => sanitizeProtection({ ...l, trusted: [...l.trusted, ...addresses] }));
@@ -105,15 +109,31 @@ export function ProtectionPanel({ settings, onSettings }: { settings?: Settings;
     setNote(`Saved ${ADMIN_FORMATS[format].file}. The teams guide shows where it goes.`);
   };
 
+  /** Adds a list and says what really changed. */
+  const add = async (incoming: ProtectionList): Promise<string> => {
+    const before = await loadOwnProtection();
+    const after = await updateProtection((l) => mergeProtection(l, incoming));
+    setList(after);
+    const n = (a: number, one: string, many: string) => `${a} ${a === 1 ? one : many}`;
+    const [b, c, t] = [after.brands.length - before.brands.length, after.contacts.length - before.contacts.length, after.trusted.length - before.trusted.length];
+    const full = after.brands.length >= MAX_BRANDS || after.contacts.length >= MAX_PEOPLE ? ' The list is full, so some may be missing.' : '';
+    if (!b && !c && !t) return JSON.stringify(before) === JSON.stringify(after) ? `Nothing new: all of it was already on your list.${full}` : 'Added new addresses to entries you already had.';
+    return `Added ${n(b, 'company', 'companies')}, ${n(c, 'person', 'people')} and ${n(t, 'trusted sender', 'trusted senders')}.${full}`;
+  };
+
+  const remove = (change: (l: ProtectionList) => ProtectionList, what: string) => {
+    const before = list;
+    void update(change);
+    setUndo({ what, back: () => { void update((l) => mergeProtection(l, before)); setUndo(null); } });
+  };
+
   const importFile = async (file: File) => {
     try {
       if (file.size > 1_000_000) throw new Error('too large');
-const { list: incoming, setup: family } = readSetupFile(await file.text());
-      const total = incoming.brands.length + incoming.contacts.length + incoming.trusted.length;
-      if (!total && !family) throw new Error('empty');
+      const { list: incoming, setup: family } = readSetupFile(await file.text());
       setSetup(family);
-      await update((l) => mergeProtection(l, incoming));
-      setNote(`Added ${incoming.label ? `“${incoming.label}”: ` : ''}${incoming.brands.length} brands, ${incoming.contacts.length} people, ${incoming.trusted.length} trusted senders. Nothing already on your list was removed.`);
+      if (isEmptyProtection(incoming) && !family) return setNote('That file has no companies, people or trusted senders in it.');
+      setNote(`${incoming.label ? `“${incoming.label}”: ` : ''}${await add(incoming)}`);
     } catch {
       setNote('That file isn’t an Unmask protection list.');
     }
@@ -125,6 +145,8 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
         <p className="text-[11px] text-[var(--text-3)]">
           Tell Unmask who scammers are likely to pretend to be. Anything imitating them gets the strongest warning. Stays in this browser; you can share it as a file.
         </p>
+
+        {undo && <p role="status" className="text-[11px] text-[var(--text-2)]">Removed {undo.what}. <button type="button" className="font-semibold underline" onClick={undo.back}>Undo</button></p>}
 
         {(problems.length > 0 || (settings?.org?.problems.length ?? 0) > 0) && (
           <div className="rounded-lg border border-[var(--warn-border)] bg-[var(--warn-soft)] p-2.5 text-[11px]">
@@ -158,7 +180,7 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
           <p className="text-[11px] text-[var(--text-3)]">Your bank, your phone company, your employer’s payroll. Add their real website or email domains.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.brands.map((b, i) => (
-              <Row key={b.name + i} title={b.name} sub={ownKept.brands.includes(b) ? b.domains.join(', ') : `Not used: already set by ${managed.label ?? 'your organisation'}`} onRemove={() => void update((l) => ({ ...l, brands: l.brands.filter((x) => x.name !== b.name) }))} />
+              <Row key={b.name + i} title={b.name} sub={ownKept.brands.includes(b) ? b.domains.join(', ') : `Not used: already set by ${managed.label ?? 'your organisation'}`} onRemove={() => remove((l) => ({ ...l, brands: l.brands.filter((x) => x.name !== b.name) }), b.name)} />
             ))}
           </ul>
           <AddPair
@@ -166,11 +188,18 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
             valuePlaceholder="Domains, e.g. hdfcbank.com"
             onAdd={(name, domains) => {
               const next = (l: ProtectionList) => sanitizeProtection({ ...l, brands: [...l.brands, { name, domains }] });
-              if (next(list).brands.length === list.brands.length) return 'Add at least one domain like hdfcbank.com.';
+              if (next(list).brands.length === list.brands.length) return list.brands.length >= MAX_BRANDS ? 'Your list is full.' : 'Add a website or email domain of its own, like hdfcbank.com. Shared services such as gmail.com don’t work here.';
               void update(next);
               return null;
             }}
           />
+          <details className="mt-2 text-[11px]">
+            <summary className="cursor-pointer font-medium text-[var(--text-2)]">Add many suppliers from a spreadsheet</summary>
+            <p className="mt-1 text-[var(--text-3)]">Copy the name and email columns and paste them here, one supplier per line.</p>
+            <textarea className={`${input} mt-1 font-mono`} rows={4} value={rows} onChange={(e) => setRows(e.target.value)} aria-label="Suppliers, one per line" placeholder={'Harbour Print, accounts@harbourprint.co.uk\nNorthside Paper, northsidepaper.com'} />
+            {preview && <p className="mt-1 text-[var(--text-2)]">{preview.list.brands.length} companies and {preview.list.contacts.length} people found{preview.skipped.length ? `. Skipped: ${preview.skipped.slice(0, 3).join(' · ')}${preview.skipped.length > 3 ? ` and ${preview.skipped.length - 3} more` : ''}` : ''}.</p>}
+            <Button className="mt-1" disabled={!preview || isEmptyProtection(preview.list)} onClick={() => void add(preview!.list).then((m) => { setNote(m); setRows(''); })}>Add them</Button>
+          </details>
         </div>
 
         <div className="border-t border-[var(--border)] pt-3">
@@ -178,7 +207,7 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
           <p className="text-[11px] text-[var(--text-3)]">Your boss, your accountant, a parent. Add every address they really write from.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.contacts.map((c, i) => (
-              <Row key={c.name + i} title={c.name} sub={ownKept.contacts.includes(c) ? c.addresses.join(', ') : `Not used: already set by ${managed.label ?? 'your organisation'}`} onRemove={() => void update((l) => ({ ...l, contacts: l.contacts.filter((x) => x.name !== c.name) }))} />
+              <Row key={c.name + i} title={c.name} sub={ownKept.contacts.includes(c) ? c.addresses.join(', ') : `Not used: already set by ${managed.label ?? 'your organisation'}`} onRemove={() => remove((l) => ({ ...l, contacts: l.contacts.filter((x) => x.name !== c.name) }), c.name)} />
             ))}
           </ul>
           <AddPair
@@ -198,14 +227,17 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
           <p className="text-[11px] text-[var(--text-3)]">Addresses or whole domains you trust. Their verified emails are marked trusted; fakes using their address are flagged.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.trusted.map((t, i) => (
-              <Row key={t} title={t} sub={t.includes('@') ? 'this address' : 'everyone at this domain'} onRemove={() => void update((l) => ({ ...l, trusted: l.trusted.filter((x) => x !== t) }))} />
+              <Row key={t} title={t} sub={t.includes('@') ? 'this address' : 'everyone at this domain'} onRemove={() => remove((l) => ({ ...l, trusted: l.trusted.filter((x) => x !== t) }), t)} />
             ))}
           </ul>
           <form
             className="mt-1.5 flex gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
-              void update((l) => sanitizeProtection({ ...l, trusted: [...l.trusted, ...split(trustedValue)] }));
+              const good = sanitizeProtection({ trusted: split(trustedValue) }).trusted;
+              setTrustError(!good.length);
+              if (!good.length) return;
+              trust(good);
               setTrustedValue('');
             }}
           >
@@ -214,6 +246,7 @@ const { list: incoming, setup: family } = readSetupFile(await file.text());
               Add
             </Button>
           </form>
+          {trustError && <p role="alert" className="mt-1 text-[11px] text-[var(--bad)]">Enter an address like name@bank.com, or a company’s own domain like bank.com. A whole mail service such as gmail.com can’t be trusted.</p>}
           {suggestions.length > 0 && (
             <div className="mt-2.5 rounded-lg bg-[var(--surface-2)] p-2.5">
               <div className="flex items-center justify-between gap-2">

@@ -96,7 +96,7 @@ To write it by hand instead, it looks like this:
 - **contacts:** people scammers impersonate, with every address they really use. The CEO, finance, HR.
 - **trusted:** your own domain and close vendors.
 
-Invalid entries (a company with no domain, a malformed address) are skipped, and Unmask's Settings say which and why. The limits are 100 companies, 200 people and 500 trusted senders.
+Invalid entries (a company with no domain, a malformed address) are skipped, and Unmask's Settings say which and why. The limits are 500 companies, 500 people and 500 trusted senders.
 
 ### Step 2. Install it and push the list
 

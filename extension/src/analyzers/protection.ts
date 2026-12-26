@@ -5,6 +5,7 @@
  * only in this browser and can be exported to a file and imported on another
  * computer, so one person can set it up for a family or a small team.
  */
+import { getDomain } from 'tldts';
 import type { Finding, LinkInfo, ParsedEmail, AuthSummary } from '../core/types';
 import { FREE_MAIL_DOMAINS, senderClaim, type Brand } from './brands';
 import { PLATFORMS } from './techniques';
@@ -34,10 +35,21 @@ export interface ProtectionList {
   trusted: string[];
 }
 
+export const MAX_BRANDS = 500;
+export const MAX_PEOPLE = 500;
+
 export const EMPTY_PROTECTION: ProtectionList = { version: 1, brands: [], contacts: [], trusted: [] };
 
 const clean = (s: unknown) => (typeof s === 'string' ? s.trim() : '');
-const cleanDomain = (s: string) => clean(s).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+/** The website in whatever was pasted: "https://www.bank.com:443/login", "info@bank.com", "*.bank.com", "bücher.de". */
+function cleanDomain(s: string): string {
+  const host = clean(s).toLowerCase().replace(/^\w+:\/\//, '').replace(/[/?#].*$/, '').replace(/^.*@/, '').replace(/:\d+$/, '').replace(/^\*?\.?(?:www\.)?/, '').replace(/\.$/, '');
+  if (/^[\x00-\x7f]*$/.test(host)) return host;
+  try { return new URL(`https://${host}`).hostname; } catch { return host; }
+}
+/** "co.uk", "github.io" or "gmail.com" as a company would trust or protect everyone who uses it. */
+const tooWide = (d: string) => !getDomain(d, { allowPrivateDomains: true }) || FREE_MAIL_DOMAINS.has(registrableDomain(d));
+const cleanTrust = (t: string) => (EMAIL.test(t) ? t : cleanDomain(t.replace(/^@/, '')));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^(?:[a-z0-9-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i;
 
@@ -46,16 +58,38 @@ export function sanitizeProtection(input: unknown): ProtectionList {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const arr = (v: unknown) => (Array.isArray(v) ? v : []);
   const brands = arr(o.brands)
-    .map((b) => ({ name: clean((b as ProtectedBrand)?.name).slice(0, 80), domains: arr((b as ProtectedBrand)?.domains).map((d) => cleanDomain(String(d))).filter((d) => DOMAIN.test(d)).slice(0, 20) }))
+    .map((b) => ({ name: clean((b as ProtectedBrand)?.name).slice(0, 80), domains: arr((b as ProtectedBrand)?.domains).map((d) => cleanDomain(String(d))).filter((d) => DOMAIN.test(d) && !tooWide(d)).slice(0, 20) }))
     .filter((b) => b.name && b.domains.length)
-    .slice(0, 100);
+    .slice(0, MAX_BRANDS);
   const contacts = arr(o.contacts)
     .map((c) => ({ name: clean((c as ProtectedContact)?.name).slice(0, 80), addresses: arr((c as ProtectedContact)?.addresses).map((a) => clean(String(a)).toLowerCase()).filter((a) => EMAIL.test(a)).slice(0, 20) }))
     .filter((c) => c.name && c.addresses.length)
-    .slice(0, 200);
-  const trusted = [...new Set(arr(o.trusted).map((t) => clean(String(t)).toLowerCase()).filter((t) => EMAIL.test(t) || DOMAIN.test(t)))].slice(0, 500);
+    .slice(0, MAX_PEOPLE);
+  const trusted = [...new Set(arr(o.trusted).map((t) => cleanTrust(clean(String(t)).toLowerCase())).filter((t) => EMAIL.test(t) || (DOMAIN.test(t) && !tooWide(t))))].slice(0, 500);
   const label = clean(o.label).slice(0, 80) || undefined;
   return { version: 1, ...(label ? { label } : {}), brands, contacts, trusted };
+}
+
+/**
+ * Rows copied from a spreadsheet: a name and one or more domains or addresses, separated by commas, tabs or
+ * semicolons. A supplier's address gives its domain; an address at Gmail or Outlook is kept as a person.
+ */
+export function parseSupplierRows(text: string): { list: ProtectionList; skipped: string[] } {
+  const brands: ProtectedBrand[] = [], contacts: ProtectedContact[] = [], skipped: string[] = [];
+  for (const row of text.split(/\r?\n/).filter((l) => l.trim())) {
+    const cells = [...row.matchAll(/"((?:[^"]|"")*)"|([^",;\t]+)/g)].map((m) => clean((m[1] ?? m[2] ?? '').replace(/""/g, '"'))).filter(Boolean);
+    const isValue = (c: string) => EMAIL.test(c) || DOMAIN.test(cleanDomain(c));
+    const values = cells.filter(isValue);
+    const name = cells.find((c) => !isValue(c) && /\p{L}/u.test(c)) ?? '';
+    const mails = values.filter((v) => EMAIL.test(v) && tooWide(cleanDomain(v)));
+    const domains = [...new Set(values.map(cleanDomain).filter((d) => DOMAIN.test(d) && !tooWide(d)))];
+    if (!name || (!mails.length && !domains.length)) skipped.push(row.trim().slice(0, 60));
+    if (name && domains.length) brands.push({ name, domains });
+    if (name && mails.length) contacts.push({ name, addresses: mails });
+  }
+  // The heading row of a spreadsheet isn't a mistake.
+  if (skipped[0] && /\b(?:name|company|supplier|email|domain|website)\b/i.test(skipped[0]) && text.trimStart().startsWith(skipped[0])) skipped.shift();
+  return { list: sanitizeProtection({ brands, contacts }), skipped };
 }
 
 /** Adds an imported list to the current one, without duplicates. */
@@ -105,7 +139,7 @@ export function protectionProblems(input: unknown): string[] {
   const o = input as Record<string, unknown>;
   const used = sanitizeProtection(input);
   const out: string[] = [];
-  for (const [key, field, what, max] of [['brands', 'domains', 'domain', 100], ['contacts', 'addresses', 'email address', 200]] as const) {
+  for (const [key, field, what, max] of [['brands', 'domains', 'domain', MAX_BRANDS], ['contacts', 'addresses', 'email address', MAX_PEOPLE]] as const) {
     if (o[key] !== undefined && !Array.isArray(o[key])) { out.push(`“${key}” must be a list.`); continue; }
     const given = (o[key] ?? []) as Record<string, unknown>[];
     for (const e of given.slice(0, max)) {
@@ -118,7 +152,7 @@ export function protectionProblems(input: unknown): string[] {
   if (o.trusted !== undefined && !Array.isArray(o.trusted)) out.push('“trusted” must be a list.');
   else {
     const given = (o.trusted ?? []) as unknown[];
-    const bad = given.map((t) => clean(String(t)).toLowerCase()).filter((t) => !EMAIL.test(t) && !DOMAIN.test(t));
+    const bad = given.map((t) => clean(String(t)).toLowerCase()).filter((t) => !sanitizeProtection({ trusted: [t] }).trusted.length);
     if (bad.length) out.push(`Not an address or domain: ${bad.slice(0, 5).join(', ')}.`);
     if (given.length > 500) out.push(`Only the first 500 of ${given.length} trusted senders are used.`);
   }
