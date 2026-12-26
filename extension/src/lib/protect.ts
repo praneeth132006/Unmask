@@ -54,7 +54,7 @@ export function linkWarning(report: Report, href: string, saferedirect?: string 
   const reasons = (link?.flags ?? [])
     .filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.low)
     .slice(0, 3)
-    .map((f) => (f.label.length < 16 && linkFlagTitle(f.id) ? `${linkFlagTitle(f.id)} (${f.label})` : f.label));
+    .map((f) => ((f.label.length < 16 || f.label === host) && linkFlagTitle(f.id) ? `${linkFlagTitle(f.id)} (${f.label})` : f.label));
   if (riskyEmail) reasons.push(`Unmask rated this email high risk (${report.score}/100)`);
   if (offSender && senderDomain) reasons.push(`It does not go to the sender’s domain (${registrableDomain(senderDomain)})`);
   return { host, url, reasons: [...new Set(reasons)] };

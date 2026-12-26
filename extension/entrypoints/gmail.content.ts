@@ -18,6 +18,7 @@ import { mailText } from '../src/core/parse';
 import { candidateUrls, describeResponse, findIkInHtml, looksLikeRawEmail, parseOriginalPage, type Attempt } from '../src/lib/gmailRaw';
 
 const VERDICTS_KEY = 'unmask:verdicts';
+const DISMISSED_KEY = 'unmask:dismissed';
 
 /**
  * Runs inside Gmail. It notices which emails are open and downloads their raw
@@ -47,7 +48,7 @@ export default defineContentScript({
     const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
       const managed = area === 'managed';
       if (managed || (area === 'local' && changes[SETTINGS_KEY])) {
-        void loadSettings().then((now) => { settings = now; void protection.scan(); });
+        void loadSettings({ withKeys: false }).then((now) => { settings = now; void protection.scan(); });
       }
       if (managed || (area === 'local' && changes[PROTECTION_KEY])) protection.recheck();
     };
@@ -65,15 +66,17 @@ export default defineContentScript({
       loadVerdicts: async () => ((await browser.storage.local.get(VERDICTS_KEY))[VERDICTS_KEY] as Record<string, StoredVerdict> | undefined) ?? {},
       // A private window leaves nothing behind in the normal profile.
       saveVerdicts: (v) => (isPrivateWindow() ? Promise.resolve() : browser.storage.local.set({ [VERDICTS_KEY]: v })),
+      loadDismissed: async () => ((await browser.storage.local.get(DISMISSED_KEY))[DISMISSED_KEY] as string[] | undefined) ?? [],
+      saveDismissed: (keys) => (isPrivateWindow() ? Promise.resolve() : browser.storage.local.set({ [DISMISSED_KEY]: keys })),
       openPanel: () => void browser.runtime.sendMessage({ type: 'unmask:open-panel' } satisfies OpenPanelRequest).catch(() => {}),
       previewLink,
-      canPreview: () => Boolean(settings.urlscanApiKey) && !serviceOff(settings, 'urlscan'),
+      canPreview: () => settings.canPreview && !serviceOff(settings, 'urlscan'),
       onEvent: (e) => void recordStat(e),
       onFamilyEvent: (what, report) => { if (!isPrivateWindow()) void logFamilyEvent(what, report); },
       openPeekInPanel: (peek) => void browser.runtime.sendMessage({ type: 'unmask:open-panel', peek } satisfies OpenPanelRequest).catch(() => {}),
     });
     protectionRef = protection;
-    void loadSettings().then((s) => {
+    void loadSettings({ withKeys: false }).then((s) => {
       settings = s;
       void protection.scan();
     });

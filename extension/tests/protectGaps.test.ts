@@ -35,7 +35,7 @@ describe('ways around the warnings', () => {
     document.body.innerHTML = `<h2 data-thread-perm-id="${thread}">s</h2><div data-message-id="#${id}"><div role="button" id="reply" aria-label="Responder">x</div><div><div class="a3s">${body}</div></div></div>`;
   }
 
-  function start(o: { settings?: Partial<ProtectSettings>; fetchRaw?: (r: GmailMessageRef) => Promise<string>; current?: () => string } = {}) {
+  function start(o: { settings?: Partial<ProtectSettings>; fetchRaw?: (r: GmailMessageRef) => Promise<string>; current?: () => string; hidden?: string[] } = {}) {
     const opened: string[] = [];
     let store: Record<string, StoredVerdict> = {};
     let fetches = 0;
@@ -53,6 +53,8 @@ describe('ways around the warnings', () => {
       rememberSender: async () => {},
       loadVerdicts: async () => store,
       saveVerdicts: async (v) => void (store = v),
+      loadDismissed: async () => o.hidden ?? [],
+      saveDismissed: async (k) => void (o.hidden = k),
       debounceMs: 10,
     });
     stop = p.stop;
@@ -127,6 +129,17 @@ describe('ways around the warnings', () => {
     await until(() => p.reports.size === 2 && Object.keys(store()).length === 2);
     expect(store()['thread-f:1']!.verdict).toBe('high');
     expect(store()['thread-f:2']!.verdict).toBe('clear');
+  });
+
+  it('keeps a warning hidden after a reload, with a way to bring it back', async () => {
+    open('msg-f:1', 'thread-f:1');
+    const o = { hidden: ['msg-f:1'] };
+    start(o);
+    const text = () => [...document.querySelectorAll('div')].map((d) => d.shadowRoot?.textContent ?? '').join(' ');
+    await until(() => text().includes('You hid the warning'));
+    [...document.querySelectorAll('div')].flatMap((d) => [...(d.shadowRoot?.querySelectorAll('button') ?? [])]).find((b) => b.textContent === 'Show it')!.click();
+    await until(() => !text().includes('You hid the warning'));
+    expect(o.hidden).toEqual([]);
   });
 
   it('says "not checked", and stops asking, when the mail page refuses', async () => {

@@ -52,6 +52,9 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, props:
 function host(doc: Document, attr: string, css: string, opts: { verdict?: Verdict; closed?: boolean } = {}): { host: HTMLElement; root: ShadowRoot } {
   const h = doc.createElement('div');
   h.setAttribute(attr, '');
+  // Unmask is in English, whatever the language and direction of the mailbox around it.
+  h.lang = 'en';
+  h.dir = 'ltr';
   if (opts.verdict) h.setAttribute('data-v', opts.verdict);
   const root = h.attachShadow({ mode: opts.closed ? 'closed' : 'open' });
   root.append(el(doc, 'style', { text: `${BASE_CSS}.z { zoom: ${zoom}; }${css}` }));

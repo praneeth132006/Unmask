@@ -128,6 +128,9 @@ export interface ProtectDeps {
   rememberSender: (report: Report) => Promise<void>;
   loadVerdicts: () => Promise<Record<string, StoredVerdict>>;
   saveVerdicts: (v: Record<string, StoredVerdict>) => Promise<void>;
+  /** Emails whose warning the user hid, so it stays hidden after a reload. */
+  loadDismissed?: () => Promise<string[]>;
+  saveDismissed?: (keys: string[]) => Promise<void>;
   openPanel?: () => void;
   /** Opens the side panel on a message that was peeked at, not opened. */
   openPeekInPanel?: (ref: GmailMessageRef) => void;
@@ -201,6 +204,18 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
   /** Banners drawn here. Looked up by element, never by attribute: an email can carry our attribute itself. */
   const banners = new Map<string, { el: HTMLElement; state: string }>();
   const dismissed = new Set<string>();
+  void (deps.loadDismissed?.() ?? Promise.resolve([])).catch(() => []).then((keys) => {
+    for (const k of keys) {
+      dismissed.add(k);
+      const report = banners.has(k) ? reports.get(k) : undefined;
+      if (report) drawBanner(k, report);
+    }
+  });
+  const setDismissed = (key: string, on: boolean) => {
+    if (on) dismissed.add(key);
+    else dismissed.delete(key);
+    void deps.saveDismissed?.([...dismissed].slice(-300)).catch(() => {});
+  };
   let ownVerdicts: Record<string, StoredVerdict> = {};
   let history: SenderHistory | undefined;
   let stopped = false;
@@ -242,7 +257,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     const label = verdictLabel(report);
     // Hidden, not gone: a warning someone was talked into closing can be brought back.
     if (dismissed.has(key)) {
-      return placeBanner(key, `hidden:${label}`, () => createNotCheckedStrip(doc, { lead: `${label}.`, reason: 'You hid the warning for this email.', end: '', button: 'Show it', onRetry: () => { dismissed.delete(key); drawBanner(key, report); } }));
+      return placeBanner(key, `hidden:${label}`, () => createNotCheckedStrip(doc, { lead: `${label}.`, reason: 'You hid the warning for this email.', end: '', button: 'Show it', onRetry: () => { setDismissed(key, false); drawBanner(key, report); } }));
     }
     placeBanner(key, JSON.stringify([label, report.score, plain, s.familyMode, s.helperName, s.helperEmail, s.largeText, s.org?.helpText]), () =>
       createBanner(doc, {
@@ -255,7 +270,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
         ...(s.org?.helpText ? { org: { text: s.org.helpText, url: s.org.helpUrl } } : {}),
         onOpenPanel: deps.openPanel,
         // In family mode a red warning stays: the person it protects shouldn't be talked into removing it.
-        onDismiss: familyBlocks(s, report) ? undefined : () => { dismissed.add(key); drawBanner(key, report); },
+        onDismiss: familyBlocks(s, report) ? undefined : () => { setDismissed(key, true); drawBanner(key, report); },
       }),
     );
   }
