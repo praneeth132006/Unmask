@@ -25,7 +25,7 @@ export interface LoginWarning {
 }
 
 /** "Sign in", "password" or "account" in the languages Unmask reads. */
-const SIGN_IN = /\b(?:sign ?in|log ?in|password|verify|account|iniciar sesi[oó]n|contraseña|cuenta|clave|entrar|senha|conta|connexion|connecter|mot de passe|compte|anmelden|anmeldung|einloggen|passwort|konto|accedi|accesso|conto|inloggen|wachtwoord|masuk|kata sandi|akun)\b|लॉग ?इन|साइन ?इन|पासवर्ड|లాగిన్|పాస్|உள்நுழை|கடவுச்சொல்|ログイン|サインイン|パスワード|تسجيل الدخول|كلمة المرور|התחבר|כניסה|סיסמה/i;
+const SIGN_IN = /\b(?:sign ?in|log ?in|password|verify|account|iniciar sesi[oó]n|contraseña|cuenta|clave|entrar|senha|conta|connexion|connecter|mot de passe|compte|anmelden|anmeldung|einloggen|passwort|konto|accedi|accesso|conto|inloggen|wachtwoord|masuk|kata sandi|akun)\b|लॉग ?इन|लॉगिन|साइन ?इन|पासवर्ड|లాగిన్|పాస్|உள்நுழை|கடவுச்சொல்|ログイン|サインイン|パスワード|تسجيل الدخول|كلمة المرور|התחבר|כניסה|סיסמה/i;
 
 /** Sites people sign in to with a brand's account (Sign in with Google…) aren't impersonating it. */
 const SSO_WORDS = /\b(?:(?:sign|log) ?(?:in|up)|continue|connect) (?:with|using|via) [\p{L}\d]+(?: [\p{L}\d]+)?/giu;
