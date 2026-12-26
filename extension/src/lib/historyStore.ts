@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import type { Report } from '../core/types';
 import { acceptPayees, EMPTY_HISTORY, recordSender, sanitizeHistory, type SenderHistory } from '../analyzers/history';
 import { exclusive } from './settings';
+import { isPrivateWindow } from './privateWindow';
 import { senderTraits } from '../analyzers/fingerprint';
 
 const KEY = 'unmask:sender-history';
@@ -21,7 +22,7 @@ export async function loadHistory(): Promise<SenderHistory> {
  * so a phisher can't make themselves "known" by sending twice. A bank account is learned only from an email without warnings.
  */
 export async function rememberSender(report: Report): Promise<void> {
-  if (report.verdict === 'high' || !report.email.from) return;
+  if (report.verdict === 'high' || !report.email.from || isPrivateWindow()) return;
   await exclusive(KEY, async () => {
     const history = await loadHistory();
     const next = recordSender(history, report.email, Date.now(), senderTraits(report.email, report.auth, report.forensics?.hops ?? [], report.links), report.verdict === 'clear' ? report.payees : []);
