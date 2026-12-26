@@ -170,7 +170,7 @@ function linkAt(target: Element): { el: Element; href: string } | null {
   for (let el: Element | null = target; el; el = el.parentElement) {
     if (!/^(a|area)$/i.test(el.localName)) continue;
     const href = el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-    if (href) return { el, href: href.trim() };
+    if (href) return { el, href: href.trim().replace(/^\/\//, 'https://') };
   }
   return null;
 }
@@ -552,13 +552,13 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     const key = site.keyOfRoot(root);
     const saferedirect = el.getAttribute('data-saferedirecturl');
     const contact = /^(tel|callto|sms|mailto):/i.test(href);
-    if (!contact && !/^(https?:)?\/\//i.test(href)) return;
+    if (!contact && !/^https?:\/\//i.test(href)) return;
     const known = reports.get(key);
     if (known && !known.notChecked && !(contact ? contactWarning(known, href) : linkWarning(known, href, saferedirect))) return;
     // Not judged yet: hold the click rather than let it through unchecked.
     stopEvent(e);
     const report = known ?? (await reportSoon(key));
-    const url = safeUrl(href.startsWith('//') ? `https:${href}` : href)?.href ?? href;
+    const url = safeUrl(href)?.href ?? href;
     let dialog: DialogOptions | null;
     if (!report || report.notChecked) dialog = contact ? null : uncheckedDialog(s, url, el.textContent ?? '');
     else if (contact) {

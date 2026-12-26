@@ -1,4 +1,4 @@
-import { BRANDS, COMMON_WORD_KEYWORDS, OFFICIAL_CONTEXT, isBrandDomain, type Brand } from './brands';
+import { BRANDS, COMMON_WORD_KEYWORDS, OFFICIAL_CONTEXT, SHARED_BRAND_DOMAINS, isBrandDomain, type Brand } from './brands';
 import { hostInfo } from '../lib/domain';
 import { toUnicode } from 'punycode/';
 import unicodeConfusables from './confusables.json';
@@ -82,7 +82,7 @@ function soundsOfficial(host: string): boolean {
 export function detectLookalike(host: string, brands: Brand[] = BRANDS): LookalikeMatch | null {
   const info = hostInfo(host);
   if (info.isIp || !info.label) return null;
-  if (brands.some((b) => isBrandDomain(b, info.domain))) return null;
+  if (SHARED_BRAND_DOMAINS.has(info.domain) || brands.some((b) => isBrandDomain(b, info.domain))) return null;
 
   let label = info.label;
   if (label.startsWith('xn--')) {
@@ -101,6 +101,7 @@ export function detectLookalike(host: string, brands: Brand[] = BRANDS): Lookali
     for (const kw of brand.keywords) {
       const keyword = kw.replace(/\s+/g, '');
       const kwSkel = skeleton(keyword);
+      if (!kwSkel) continue;
 
       // Exact after normalisation, but not literally the same → homoglyph / digit swap.
       if (labelSkel === kwSkel && label.toLowerCase() !== keyword) {

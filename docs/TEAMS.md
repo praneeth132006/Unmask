@@ -83,7 +83,7 @@ To write it by hand instead, it looks like this:
     { "name": "HDFC Bank", "domains": ["hdfcbank.com", "hdfcbank.net"] }
   ],
   "contacts": [
-    { "name": "Priya Menon (CEO)", "addresses": ["priya@acme.com"] }
+    { "name": "Priya Menon", "addresses": ["priya@acme.com"] }
   ],
   "trusted": ["acme.com"]
 }

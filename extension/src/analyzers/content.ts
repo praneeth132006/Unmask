@@ -1,5 +1,6 @@
 import type { Finding, HiddenSnippet, LinkSource, ParsedEmail } from '../core/types';
-import { sameOrg } from '../lib/domain';
+import { hostInfo, safeUrl, sameOrg } from '../lib/domain';
+import { bareLinks } from './links';
 
 export interface RawLink {
   href: string;
@@ -111,6 +112,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   const links: RawLink[] = [];
   let annotatedHtml: string | null = null;
   let visibleText = email.text ?? '';
+  let unlinkedText = '';
 
   if (email.html) {
     const doc = new DOMParser().parseFromString(email.html, 'text/html');
@@ -139,6 +141,10 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     visibleText = `${(clone?.textContent ?? '').replace(/\s+/g, ' ')} ${email.text ?? ''}`;
 
     // Links
+    const shownText = clone?.textContent ?? '';
+    clone?.querySelectorAll('a').forEach((n) => n.replaceWith(' '));
+    unlinkedText = (clone?.textContent ?? '').slice(0, 200_000);
+
     // Links drawn in SVG use xlink:href, and picture maps use <area>: both open like any other link.
     doc.querySelectorAll('a, area').forEach((a) => {
       const raw = (a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? '').trim();
@@ -180,7 +186,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
 
     // A message that is only a picture: filters can't read it, and the picture is the lure.
     const images = doc.querySelectorAll('img').length;
-    const words = (clone?.textContent ?? '').replace(/\s+/g, '');
+    const words = shownText.replace(/\s+/g, '');
     const plainWords = (email.text ?? '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, '');
     if (images > 0 && words.length < 40 && plainWords.length < 40) {
       const linked = doc.querySelector('a[href] img');
@@ -225,6 +231,13 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
       seen.add(href);
       links.push({ href, text: href, source: 'text' });
     }
+  }
+
+  // Websites written without https://. In an HTML email, only text that isn't already a link.
+  const known = new Set(links.map((l) => hostInfo(safeUrl(l.href)?.hostname ?? '').host));
+  for (const href of bareLinks(email.html ? unlinkedText : (email.text ?? ''))) {
+    const host = hostInfo(safeUrl(href)?.hostname ?? '').host;
+    if (host && !known.has(host)) links.push({ href, text: href.replace(/^https:\/\//, ''), source: 'text' });
   }
 
   const haystack = `${email.subject} ${visibleText}`;

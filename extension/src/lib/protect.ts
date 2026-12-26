@@ -12,7 +12,8 @@ import { registrableDomain, safeDecode, safeUrl, sameOrg } from './domain';
 
 function normalise(url: string): string {
   const u = safeUrl(url.trim());
-  return u ? u.href.replace(/\/$/, '') : url.trim();
+  // http and https are the same page here: a mail app picks one itself for links typed without either.
+  return u ? u.href.replace(/\/$/, '').replace(/^http:/, 'https:') : url.trim();
 }
 
 /** The analyzed link behind a clicked <a>, matching Gmail's rewritten hrefs too. */

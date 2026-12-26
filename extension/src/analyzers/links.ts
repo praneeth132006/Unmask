@@ -1,6 +1,6 @@
 import type { Finding, LinkFlag, LinkInfo, Severity } from '../core/types';
 import type { RawLink } from './content';
-import { hostInfo, registrableDomain, safeUrl, sameOrg, safeDecode } from '../lib/domain';
+import { hostInfo, registrableDomain, safeUrl, sameOrg, safeDecode, hasKnownEnding, isPlainForeignName } from '../lib/domain';
 import { detectLookalike } from './lookalike';
 import { brandOwningDomain, isBrandDomain } from './brands';
 
@@ -100,6 +100,27 @@ export function unwrapUrl(href: string): { url: string; via: string[] } {
 /** File names whose extension happens to be a country domain: CLAUDE.md (Moldova), setup.py (Paraguay). */
 const FILE_EXT = /^(md|py|js|ts|jsx|tsx|sh|rs|go|pl|rb|cs|cc|cpp|h|java|kt|swift|php|json|yml|yaml|toml|ini|cfg|conf|lock|txt|csv|log|sql|pdf|doc|docx|xls|xlsx|ppt|pptx|zip|rar|gz|tar|mov|mp4|mp3|wav|png|jpg|jpeg|gif|svg|webp|exe|dll|app|dmg|iso|apk|ipynb|env)$/i;
 
+/**
+ * Websites written without https:// ("sign in at paypa1-secure.top/login"). Mail and chat apps turn them
+ * into links, so they are checked like links. Email addresses, file names and typing slips are left out.
+ */
+export function bareLinks(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}@./_:=%-])((?:[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,62}\.){1,8}[\p{L}\p{M}]{2,24})(?::\d{2,5})?([/?#][^\s<>"')\]]*)?(?![\p{L}\p{N}@-])/gu)) {
+    const host = m[1]!;
+    const path = m[2] ?? '';
+    const labels = host.split('.');
+    const tld = labels[labels.length - 1]!;
+    // "report.pdf" is a file; "Thanks.It" is a missing space.
+    if (!path && labels.length === 2 && FILE_EXT.test(tld)) continue;
+    if (!path && /^\p{Lu}/u.test(tld) && !/^\p{Lu}+$/u.test(host.replace(/[^\p{L}]/gu, ''))) continue;
+    if (!hasKnownEnding(host)) continue;
+    out.add(`https://${m[0].replace(/[.,;:!?]+$/, '')}`);
+    if (out.size >= 200) break;
+  }
+  return [...out];
+}
+
 /** Extracts a domain-looking token from visible link text ("www.paypal.com/signin" → "www.paypal.com"). */
 function domainInText(text: string): string | null {
   const t = text.trim();
@@ -127,6 +148,7 @@ const FLAG_SPECS: Record<string, FlagSpec> = {
   'lookalike': { severity: 'critical', points: 35, title: 'Link goes to a domain imitating a well-known brand' },
   'brand-in-domain': { severity: 'high', points: 18, title: 'Link domain uses a brand name it does not own' },
   'punycode': { severity: 'high', points: 20, title: 'Link uses an internationalised (punycode) domain' },
+  'foreign-name': { severity: 'info', points: 0, title: 'Link uses a website name with accents or in another alphabet' },
   'userinfo': { severity: 'high', points: 25, title: 'Link hides its real host behind an @ sign' },
   'ip-host': { severity: 'high', points: 20, title: 'Link points straight at an IP address' },
   'shortener': { severity: 'medium', points: 10, title: 'Link uses a URL shortener that hides the destination' },
@@ -182,6 +204,11 @@ function flag(id: keyof typeof FLAG_SPECS, label: string): LinkFlag {
 /** Paths click-tracking servers use: /click, /track, /redirect, /ls/click, /c/…, /r/… */
 const CLICK_PATH = /\/(?:click|clicks|track|tracking|trk|redirect|redir|ls\/click|c|r|l|link|go|out)(?:[/?.]|$)|[?&](?:q|url|u|redirect|target)=/i;
 
+/** Unmask's own website, which lives on a hosting service scammers use too. */
+function isOwnSite(u: URL | null): boolean {
+  return u?.hostname === 'praneeth132006.github.io' && /^\/Unmask(?:\/|$)/i.test(u.pathname);
+}
+
 /** `senderDomain` lets the sender's own click-tracking redirects pass without a warning. */
 export function inspectLink(raw: RawLink, senderDomain = ''): LinkInfo {
   const flags: LinkFlag[] = [];
@@ -203,7 +230,7 @@ export function inspectLink(raw: RawLink, senderDomain = ''): LinkInfo {
   if (via.some((v) => v.startsWith('redirect parameter')) && !ownRedirect) flags.push(flag('open-redirect', via.join(' → ')));
   if (u && (u.username || u.password)) flags.push(flag('userinfo', `real host is ${host}`));
   if (info.isIp) flags.push(flag('ip-host', host));
-  if (info.isPunycode) flags.push(flag('punycode', `${host} displays as ${info.unicodeHost}`));
+  if (info.isPunycode) flags.push(flag(isPlainForeignName(info.unicodeHost) && !detectLookalike(host) ? 'foreign-name' : 'punycode', `${host} displays as ${info.unicodeHost}`));
 
   const look = host ? detectLookalike(host) : null;
   if (look) {
@@ -215,7 +242,7 @@ export function inspectLink(raw: RawLink, senderDomain = ''): LinkInfo {
   const senderBrand = senderDomain ? brandOwningDomain(registrableDomain(senderDomain)) : null;
   const ownService = sameOrg(host, senderDomain) || (senderBrand !== null && isBrandDomain(senderBrand, domain));
   if (!ownService && (SHORTENERS.has(host) || SHORTENERS.has(domain))) flags.push(flag('shortener', host));
-  if (!ownService && matchesHost(host, ABUSED_HOSTS)) flags.push(flag('abused-host', host));
+  if (!ownService && matchesHost(host, ABUSED_HOSTS) && !isOwnSite(u)) flags.push(flag('abused-host', host));
   if (info.suffix && SUSPICIOUS_TLDS.has(info.suffix.split('.').pop()!)) flags.push(flag('suspicious-tld', `.${info.suffix}`));
   if (info.subdomainDepth >= 4) flags.push(flag('many-subdomains', host));
   if (u?.port && !['80', '443'].includes(u.port)) flags.push(flag('odd-port', `port ${u.port}`));

@@ -1,13 +1,14 @@
 import { getHeaders } from '../core/parse';
 import type { Finding, ParsedEmail } from '../core/types';
-import { brandsMentionedIn, FREE_MAIL_DOMAINS, isBrandDomain, senderClaim } from './brands';
+import { brandsMentionedIn, FREE_MAIL_DOMAINS, isBrandDomain, isCountrySite, senderClaim } from './brands';
 import { detectLookalike } from './lookalike';
 import { registrableDomain, sameOrg } from '../lib/domain';
 
 const ORG_WORDS = /\b(support|security|billing|account|accounts|service|services|team|admin|administrator|helpdesk|help desk|it department|payroll|hr|bank|verification|compliance|notification|alert|customer care)\b/i;
 const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
 
-export function analyzeSender(email: ParsedEmail): Finding[] {
+/** `verified` means DMARC passed: the email really comes from the domain it shows. */
+export function analyzeSender(email: ParsedEmail, verified = false): Finding[] {
   const findings: Finding[] = [];
   const from = email.from;
   if (!from) {
@@ -44,7 +45,7 @@ export function analyzeSender(email: ParsedEmail): Finding[] {
   }
 
   // 3. Display name claims a brand, but the domain isn't that brand's.
-  const claimed = brandsMentionedIn(senderClaim(from.name, from.domain)).filter((b) => !isBrandDomain(b, fromOrg));
+  const claimed = brandsMentionedIn(senderClaim(from.name, from.domain)).filter((b) => !isBrandDomain(b, fromOrg) && !(verified && (isCountrySite(b, fromOrg) || (b.name === 'Google' && fromOrg === 'googlegroups.com' && /google groups/i.test(from.name)))));
   const explainedByLookalike = look !== null && claimed.some((b) => b.name === look.brand.name);
   if (claimed.length && !explainedByLookalike) {
     findings.push({
@@ -77,8 +78,10 @@ export function analyzeSender(email: ParsedEmail): Finding[] {
   // Mailing lists send replies to the list: the Reply-To is the List-Post address.
   const listPost = getHeaders(email, 'list-post')[0]?.match(/mailto:([^>\s]+)/i)?.[1]?.toLowerCase();
   const listId = getHeaders(email, 'list-id')[0] ?? '';
+  // Only Google can send DMARC-verified mail from googlegroups.com, and there a reply to the author is normal.
+  const googleGroup = verified && fromOrg === 'googlegroups.com';
   // Anyone can add list headers, so a list never excuses replies to free webmail.
-  const toList = !!reply && !FREE_MAIL_DOMAINS.has(registrableDomain(reply.domain)) && ((listPost !== undefined && listPost === reply.address.toLowerCase()) || (listId !== '' && sameOrg(reply.domain, listId.match(/<([^>]+)>/)?.[1]?.split('.').slice(1).join('.') || listId)));
+  const toList = googleGroup || (!!reply && !FREE_MAIL_DOMAINS.has(registrableDomain(reply.domain)) && ((listPost !== undefined && listPost === reply.address.toLowerCase()) || (listId !== '' && sameOrg(reply.domain, listId.match(/<([^>]+)>/)?.[1]?.split('.').slice(1).join('.') || listId))));
   if (reply && toList) {
     findings.push({ id: 'reply-to-mismatch', category: 'sender', severity: 'info', points: 0, title: 'Replies go to the mailing list', target: { kind: 'header', key: 'reply-to' }, detail: `This came through a mailing list, so Reply goes to ${reply.address}, the list itself.` });
   } else if (reply) {

@@ -12,7 +12,7 @@ import { analyzeBec } from '../analyzers/bec';
 import { historyFindings, type SenderHistory } from '../analyzers/history';
 import { senderTraits } from '../analyzers/fingerprint';
 import { findBrandLogos, logoFindings } from '../analyzers/logos';
-import { protectionFindings, type ProtectionList } from '../analyzers/protection';
+import { applyTrust, protectionFindings, type ProtectionList } from '../analyzers/protection';
 import { matchRadar, radarFindings, radarIndicators, type RadarFeed } from '../analyzers/radar';
 import { findQrCodes, qrFindings, qrLinks, type ImageDecoder } from '../analyzers/qr';
 import { deliveryPath, entryHop, originIp, receivedFindings } from '../analyzers/received';
@@ -135,7 +135,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // A verified sender whose replies go to webmail is usually a small newsletter, not an impostor:
   // still worth knowing, but not a high-risk sign on its own.
   const platformSender = auth.dmarc === 'pass' && email.from !== null && PLATFORMS.has(registrableDomain(email.from.domain));
-  const senderFindings = attempt('sender', [], () => analyzeSender(email)).map((f) =>
+  const senderFindings = attempt('sender', [], () => analyzeSender(email, auth.dmarc === 'pass')).map((f) =>
     f.id === 'reply-to-mismatch' && platformSender
       ? { ...f, severity: 'info' as const, points: 0, detail: `${f.detail} Normal for shares and invites: the platform sends the email, and replies go to the person who shared.` }
       : f.id === 'reply-to-mismatch' && f.severity === 'high' && auth.dmarc === 'pass'
@@ -189,7 +189,10 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // Real mail doesn't break the checks; an email that does was probably built to.
   const failedFinding: Finding[] = failed.length ? [{ id: 'check-failed', category: 'content', severity: 'medium', points: 10, title: 'Part of this email is malformed, so a check couldn’t run', detail: `Not checked: ${[...new Set(failed)].join(', ')}. Scammers sometimes break an email on purpose to get past checks.`, plain: 'Part of it is broken in a way that stops checks from working.' }] : [];
 
-  const findings = sortFindings([...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding]);
+  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding];
+  // Trusting a whole shared service (xero.com) says nothing about which of its customers wrote.
+  const trustApplies = verifiedTrusted && !platformSender;
+  const findings = sortFindings(trustApplies ? applyTrust(everything) : everything);
   const { score, verdict } = scoreFindings(findings);
 
   return {

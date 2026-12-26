@@ -6,7 +6,7 @@
 import type { Finding, ParsedEmail } from '../core/types';
 import { brandsMentionedIn, FREE_MAIL_DOMAINS, isBrandDomain, senderClaim, type Brand } from './brands';
 import { detectLookalike } from './lookalike';
-import { registrableDomain } from '../lib/domain';
+import { foldText, registrableDomain } from '../lib/domain';
 import { addTraits, fingerprintFindings, type SenderTraits, type TraitCounts } from './fingerprint';
 
 export interface SenderRecord {
@@ -42,13 +42,7 @@ export function emailKey(email: ParsedEmail): string {
 
 /** Display names compared loosely: case, punctuation and "Last, First" order don't matter. */
 export function normalizeName(name: string): string {
-  const words = name
-    .toLowerCase()
-    .replace(/["'()<>]/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean);
+  const words = foldText(name).split(' ').filter(Boolean);
   return words.sort().join(' ');
 }
 

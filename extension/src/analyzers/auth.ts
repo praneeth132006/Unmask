@@ -1,6 +1,7 @@
 import type { AuthResult, AuthSummary, DeliveryHop, Finding, ParsedEmail } from '../core/types';
 import { getHeaders } from '../core/parse';
 import { registrableDomain, sameOrg } from '../lib/domain';
+import { brandOwningDomain } from './brands';
 import { deliveryPath, sameProvider } from './received';
 
 const RESULTS: AuthResult[] = ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror', 'policy'];
@@ -147,6 +148,22 @@ export function summariseAuth(email: ParsedEmail, hops: DeliveryHop[] = delivery
   return summary;
 }
 
+/**
+ * The mailing list that delivered this email, when the list's own domain was verified. Anyone can write list
+ * headers, so this never applies to well-known brands, your own organisation, or a domain that asks for
+ * unverified mail to be refused.
+ */
+function verifiedList(email: ParsedEmail, auth: AuthSummary): string | null {
+  const id = getHeaders(email, 'list-id')[0]?.match(/<([^>]+)>/)?.[1] ?? getHeaders(email, 'list-id')[0] ?? '';
+  const post = getHeaders(email, 'list-post')[0]?.match(/mailto:[^@>\s]+@([^>\s]+)/i)?.[1] ?? '';
+  const from = email.from?.domain ?? '';
+  if (!id || !post || !from || sameOrg(from, post) || !sameOrg(id, post)) return null;
+  if (brandOwningDomain(registrableDomain(from)) || email.to.some((t) => sameOrg(t.domain, from))) return null;
+  if (/\bp=(?:reject|quarantine)\b/i.test(auth.raw ?? '')) return null;
+  const passed = (auth.spf === 'pass' && !!auth.spfDomain && sameOrg(auth.spfDomain, post)) || auth.dkimDomains.some((d) => sameOrg(d, post));
+  return passed ? registrableDomain(post) : null;
+}
+
 export function analyzeAuth(email: ParsedEmail, hops: DeliveryHop[] = deliveryPath(getHeaders(email, 'received'))): { auth: AuthSummary; findings: Finding[] } {
   const auth = summariseAuth(email, hops);
   const findings: Finding[] = [];
@@ -178,7 +195,17 @@ export function analyzeAuth(email: ParsedEmail, hops: DeliveryHop[] = deliveryPa
     return { auth, findings };
   }
 
-  if (auth.dmarc === 'fail') {
+  const list = auth.dmarc === 'fail' ? verifiedList(email, auth) : null;
+  if (list) {
+    findings.push({
+      id: 'dmarc-fail-list',
+      category: 'auth',
+      severity: 'medium',
+      points: 12,
+      title: `Came through the mailing list ${list}, so the author couldn’t be confirmed`,
+      detail: `Lists add a footer or a subject tag, which breaks the author’s signature. ${list} itself was verified, but the From address (${fromDomain}) was not.`,
+    });
+  } else if (auth.dmarc === 'fail') {
     findings.push({
       id: 'dmarc-fail',
       category: 'auth',

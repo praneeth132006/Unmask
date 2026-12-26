@@ -6,10 +6,11 @@
  * computer, so one person can set it up for a family or a small team.
  */
 import type { Finding, LinkInfo, ParsedEmail, AuthSummary } from '../core/types';
-import { senderClaim, type Brand } from './brands';
+import { FREE_MAIL_DOMAINS, senderClaim, type Brand } from './brands';
+import { PLATFORMS } from './techniques';
 import { detectLookalike } from './lookalike';
 import { normalizeName, type SenderHistory } from './history';
-import { registrableDomain } from '../lib/domain';
+import { foldText, registrableDomain } from '../lib/domain';
 
 export interface ProtectedBrand {
   name: string;
@@ -38,7 +39,7 @@ export const EMPTY_PROTECTION: ProtectionList = { version: 1, brands: [], contac
 const clean = (s: unknown) => (typeof s === 'string' ? s.trim() : '');
 const cleanDomain = (s: string) => clean(s).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DOMAIN = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i;
+const DOMAIN = /^(?:[a-z0-9-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i;
 
 /** Validates and tidies a list from storage or an imported file. Unknown or malformed entries are dropped. */
 export function sanitizeProtection(input: unknown): ProtectionList {
@@ -74,13 +75,18 @@ export function mergeProtection(a: ProtectionList, b: ProtectionList): Protectio
   return sanitizeProtection({ version: 1, label: a.label ?? b.label, brands, contacts, trusted: [...a.trusted, ...b.trusted] });
 }
 
+const GENERIC_WORDS = new Set(['national', 'correos', 'banque', 'credit', 'american', 'british', 'canadian', 'australian', 'european', 'general', 'international', 'insurance', 'central', 'federal', 'university', 'college', 'building', 'express', 'digital', 'services', 'company']);
+
 /** A protected brand as a Brand, so the look-alike detector can watch for it. */
 export function asBrand(b: ProtectedBrand): Brand {
   const keywords = new Set<string>();
-  const compact = b.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (compact.length >= 3) keywords.add(compact);
-  const first = b.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0];
-  if (first && first.length >= 4) keywords.add(first);
+  const words = foldText(b.name).split(' ').filter(Boolean);
+  const compact = words.join('');
+  if (/^[a-z0-9]{3,}$/.test(compact)) keywords.add(compact);
+  // The first word alone ("Acme" in "Acme Payroll", "banco") also names other companies, so it counts only
+  // when it is long and distinctive.
+  const first = words[0];
+  if (first && /^[a-z0-9]{7,}$/.test(first) && !GENERIC_WORDS.has(first)) keywords.add(first);
   for (const d of b.domains) {
     const label = d.split('.')[0]!;
     if (label.length >= 3) keywords.add(label);
@@ -92,18 +98,22 @@ function nameWords(s: string): string[] {
   return normalizeName(s).split(' ').filter(Boolean);
 }
 
+const TITLES = new Set(['ceo', 'cfo', 'cto', 'coo', 'hr', 'dr', 'mr', 'mrs', 'ms', 'miss', 'sir', 'prof', 'md', 'director', 'manager', 'mum', 'mom', 'dad']);
+
 /** The display name uses every word of the contact's name ("Rahul Sharma (CEO)" uses "Rahul Sharma"). */
 function usesContactName(display: string, contact: string): boolean {
-  const want = nameWords(contact);
+  // "Priya Menon (CEO)" on the list means Priya Menon: a scammer won't copy the note in brackets.
+  const all = nameWords(contact.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
+  const named = all.filter((w) => !TITLES.has(w));
+  const want = named.length ? named : all;
   if (!want.length || (want.length === 1 && want[0]!.length < 5)) return false;
   const have = new Set(nameWords(display));
   return want.every((w) => have.has(w));
 }
 
 function mentions(text: string, brand: ProtectedBrand): boolean {
-  const hay = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-  const name = brand.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  return name.length >= 3 && hay.includes(` ${name} `);
+  const name = foldText(brand.name);
+  return name.length >= 3 && ` ${foldText(text)} `.includes(` ${name} `);
 }
 
 export interface TrustSuggestion {
@@ -142,7 +152,9 @@ export function isTrusted(list: ProtectionList, address: string): boolean {
 function authenticated(auth: AuthSummary, fromDomain: string): boolean | null {
   if (!auth.raw) return null;
   const org = registrableDomain(fromDomain);
-  return auth.dmarc === 'pass' || auth.dkimDomains.some((d) => registrableDomain(d) === org);
+  if (auth.dmarc === 'pass' || auth.dkimDomains.some((d) => registrableDomain(d) === org)) return true;
+  // "none" means nobody checked (internal company mail looks like this), which is not a failure.
+  return [auth.dmarc, auth.spf, auth.dkim].includes('fail') ? false : null;
 }
 
 export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links: LinkInfo[], list: ProtectionList): Finding[] {
@@ -153,10 +165,31 @@ export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links:
   const org = registrableDomain(from.domain);
   const sender = { kind: 'sender' } as const;
 
+  const verified = authenticated(auth, from.domain) === true;
+  const trusted = verified && isTrusted(list, address);
+  // Mail from your own organisation, and services that really do send for other companies.
+  const internal = authenticated(auth, from.domain) !== false && !FREE_MAIL_DOMAINS.has(org) && email.to.length > 0 && email.to.some((t) => registrableDomain(t.domain) === org);
+  const platform = auth.dmarc === 'pass' && PLATFORMS.has(org);
+  // A domain already on the list belongs to someone you named, so it can't be imitating someone else on it.
+  const listed = authenticated(auth, from.domain) !== false && [...list.brands.flatMap((b) => b.domains), ...list.trusted].some((d) => !d.includes('@') && (org === registrableDomain(d)));
+  const viaPlatform = (name: string): Finding => ({
+    id: 'protected-via-platform',
+    category: 'sender',
+    severity: 'low',
+    points: 4,
+    target: sender,
+    title: `Uses the name ${name}, sent through ${org}`,
+    detail: `${org} really sent this, and many companies bill through it. Anyone can open an account there under any name, so compare the bank details with an earlier invoice before you pay.`,
+  });
+
   // People you protect.
   for (const c of list.contacts) {
-    if (c.addresses.includes(address)) continue;
-    if (!usesContactName(from.name, c.name)) continue;
+    if (c.addresses.includes(address) || trusted) continue;
+    if (!usesContactName(senderClaim(from.name, from.domain), c.name)) continue;
+    if (platform) {
+      findings.push(viaPlatform(c.name));
+      break;
+    }
     findings.push({
       id: 'protected-contact',
       category: 'sender',
@@ -174,8 +207,24 @@ export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links:
   const brands = list.brands.map(asBrand);
   list.brands.forEach((b, i) => {
     const brand = brands[i]!;
-    if (brand.domains.some((d) => org === d || org.endsWith(`.${d}`))) return;
-    if (mentions(senderClaim(from.name, from.domain), b) || mentions(email.subject, b)) {
+    if (brand.domains.some((d) => org === d || org.endsWith(`.${d}`)) || trusted || internal) return;
+    const claims = mentions(senderClaim(from.name, from.domain), b);
+    if (claims && platform) {
+      findings.push(viaPlatform(b.name));
+    } else if (!claims && mentions(email.subject, b)) {
+      // Colleagues and customers write about your suppliers all day. Naming one in a subject is no claim to be them.
+      if (platform || listed || /^\s*(?:re|fwd?|aw|wg|tr|rv|enc)\s*:/i.test(email.subject)) return;
+      const faked = auth.dmarc === 'fail';
+      findings.push({
+        id: 'protected-brand-mentioned',
+        category: 'sender',
+        severity: faked ? 'high' : 'low',
+        points: faked ? 20 : 8,
+        target: sender,
+        title: `The subject names ${b.name}, but the email isn’t from them`,
+        detail: `${b.name} sends from ${b.domains.join(', ')}. This came from ${org}. That is normal for a colleague or customer, and a warning sign if it claims to be ${b.name}.`,
+      });
+    } else if (claims) {
       findings.push({
         id: 'protected-brand',
         category: 'sender',
@@ -188,7 +237,7 @@ export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links:
       });
     }
   });
-  const senderLook = detectLookalike(from.domain, brands);
+  const senderLook = trusted || listed || internal ? null : detectLookalike(from.domain, brands);
   if (senderLook && !findings.some((f) => f.id === 'protected-brand')) {
     findings.push({
       id: 'protected-lookalike',
@@ -201,7 +250,7 @@ export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links:
       plain: `It pretends to be ${senderLook.brand.name}, but ${senderLook.brand.name} didn’t send it.`,
     });
   }
-  const linkHits = links.map((l, i) => ({ i, look: l.host ? detectLookalike(l.host, brands) : null })).filter((x) => x.look);
+  const linkHits = links.map((l, i) => ({ i, look: l.host && !(verified && l.domain === org && (trusted || listed)) ? detectLookalike(l.host, brands) : null })).filter((x) => x.look);
   if (linkHits.length) {
     const first = linkHits[0]!.look!;
     findings.push({
@@ -224,8 +273,19 @@ export function protectionFindings(email: ParsedEmail, auth: AuthSummary, links:
     } else if (ok === false) {
       findings.push({ id: 'trusted-spoof', category: 'sender', severity: 'high', points: 25, target: sender, title: 'Uses a trusted address, but the email is not verified', detail: `${from.address} is on your trusted list, but this email failed authentication. Someone may be faking that address.`, plain: 'It uses the address of someone you trust, but it wasn’t really sent by them.' });
     } else {
-      findings.push({ id: 'trusted-sender', category: 'sender', severity: 'info', points: 0, target: sender, title: 'Sender is on your trusted list', detail: 'The email’s authentication results aren’t available here, so Unmask can’t confirm it really came from them.' });
+      findings.push({ id: 'trusted-sender', category: 'sender', severity: 'info', points: 0, target: sender, title: 'Sender is on your trusted list', detail: 'Nobody checked this email’s sender (common for mail inside a company, and for pasted emails), so Unmask can’t confirm it really came from them.' });
     }
   }
   return findings;
+}
+
+/** What trusting a sender switches off once an email is verified to be theirs: doubts about who they are. */
+const IDENTITY_FINDINGS = new Set(['brand-impersonation', 'sender-lookalike', 'freemail-org', 'first-contact', 'history-brand-mismatch', 'contact-impersonation', 'return-path-mismatch']);
+/** Wording that is normal from someone you know. Changed bank details, files and bad links still count in full: accounts get hacked. */
+const WORDING_FINDINGS = new Set(['urgency', 'credential-request', 'money-lure', 'reply-to-mismatch', 'bec-gift-card', 'bec-payment']);
+
+export function applyTrust(findings: Finding[]): Finding[] {
+  return findings
+    .filter((f) => !IDENTITY_FINDINGS.has(f.id))
+    .map((f) => (WORDING_FINDINGS.has(f.id) && f.points > 4 ? { ...f, severity: 'low' as const, points: 4, detail: `${f.detail ?? ''} Counted lightly because you trust this sender.`.trim() } : f));
 }
