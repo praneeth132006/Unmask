@@ -81,6 +81,8 @@ export default defineConfig({
       'See what a suspicious email is really hiding: real sender, real links, hidden text and attachment checks.',
     // offscreen: HTML parsing for the in-Gmail checks if Gmail ever blocks it in the content script.
     permissions: ['storage', 'tabs', 'webRequest', ...(browser === 'firefox' || browser === 'safari' ? [] : ['offscreen'])],
+    // The safe view shows untrusted HTML in a frame. Nothing from the web may ever load in a frame here.
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; frame-src 'self'" },
     // Asked for only when the user first clicks "Trace redirects" (built-in tracer).
     optional_host_permissions: ['<all_urls>'],
     // Asked for only when the user turns on "Warn on fake sign-in pages on any website".
@@ -114,9 +116,9 @@ export default defineConfig({
               id: 'unmask@praneeth132006.github.io',
               // world: 'MAIN' content scripts (the Gmail session token reader) need Firefox 128.
               strict_min_version: '128.0',
-              // No data goes to the developer. Lookups send public domain names or hashes
-              // to the services named in Settings, only for the email being checked.
-              data_collection_permissions: { required: ['none'] },
+              // No data goes to the developer. Lookups send the names of websites in an email to public
+              // registries, so in Firefox they stay off until the user turns them on and Firefox asks.
+              data_collection_permissions: { required: ['none'], optional: ['personalCommunications'] },
             },
           },
         }

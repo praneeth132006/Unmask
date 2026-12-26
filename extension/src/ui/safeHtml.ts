@@ -18,6 +18,16 @@ function toDataUrl(att: ParsedAttachment): string {
   return `data:${att.mimeType};base64,${btoa(bin)}`;
 }
 
+/** Styles that can fetch something. A backslash can spell url( in a way the browser reads and a search doesn't. */
+const LOADS = /url\(|image-set\(|src\(|@import|\\/i;
+const withoutRequests = (css: string) =>
+  css
+    .replace(/\\([0-9a-f]{1,6})\s?|\\(.?)/gi, (_, hex?: string, ch?: string) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16) || 0xfffd, 0x10ffff)) : (ch ?? '')))
+    .replace(/[<>]/g, '')
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/url\(\s*(["']?)(?!data:)[^)]*\)/gi, 'none')
+    .replace(/(?:-webkit-)?image-set\((?:[^()]|\([^()]*\))*\)|\bsrc\([^)]*\)/gi, 'none');
+
 /**
  * Produces a srcdoc for a sandboxed iframe (no scripts, no same-origin):
  * - a CSP that blocks every network request unless remote images are allowed
@@ -31,16 +41,33 @@ export function buildSafeSrcDoc(html: string, opts: SafeHtmlOptions): string {
   // <link> covers dns-prefetch/preconnect/prefetch, which CSP doesn't fully stop and which would tell
   // the sender's servers you opened the email. <meta> covers refresh and any CSP the email brings.
   doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, base, link, meta, portal').forEach((n) => n.remove());
+  // <template shadowrootmode> comes alive when the browser parses the result, and its contents were never cleaned.
+  // SVG animations can put a link's address back; <source> can swap a blocked image for another.
+  doc.querySelectorAll('template, animate, set, animateMotion, animateTransform, source, track, audio, video').forEach((n) => n.remove());
 
   doc.querySelectorAll('*').forEach((el) => {
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.startsWith('on') || attr.name === 'ping' || /^\s*(javascript|vbscript):/i.test(attr.value)) el.removeAttribute(attr.name);
+      if (attr.name.startsWith('on') || attr.name === 'ping' || attr.name === 'srcset' || attr.name === 'imagesrcset' || /^\s*(javascript|vbscript):/i.test(attr.value)) el.removeAttribute(attr.name);
     }
   });
 
-  doc.querySelectorAll('a[href], area[href]').forEach((a) => {
-    const href = a.getAttribute('href')!;
-    a.removeAttribute('href');
+  // Only ordinary <img> pictures may ever load. Pictures brought in by styles, SVG or old attributes are how
+  // trackers hide from the pixel check, so their addresses are dropped even when images are allowed.
+  doc.querySelectorAll('[style]').forEach((el) => {
+    if (LOADS.test(el.getAttribute('style')!)) el.setAttribute('style', withoutRequests(el.getAttribute('style')!));
+  });
+  doc.querySelectorAll('style').forEach((el) => {
+    if (LOADS.test(el.textContent ?? '')) el.textContent = withoutRequests(el.textContent ?? '');
+  });
+  doc.querySelectorAll('[background]').forEach((el) => el.removeAttribute('background'));
+  doc.querySelectorAll('input[src]').forEach((el) => el.removeAttribute('src'));
+
+  doc.querySelectorAll('*').forEach((a) => {
+    const names = Array.from(a.attributes, (x) => x.name).filter((n) => /^(?:.+:)?href$/i.test(n));
+    if (!names.length) return;
+    const href = a.getAttribute(names[0]!)!;
+    names.forEach((n) => a.removeAttribute(n));
+    if (!/^(?:a|area)$/i.test(a.localName)) return;
     a.setAttribute('title', `Real destination: ${href}`);
     a.setAttribute('data-unmask-link', '');
   });
