@@ -143,6 +143,7 @@ Source: [`analyzers/sender.ts`](../extension/src/analyzers/sender.ts).
 | Organisation name from free webmail | Medium | 15 | "IT Helpdesk" or "PayPal" sending from gmail.com |
 | Replies go to a free webmail address | High | 20 | Reply-To `secure-team@protonmail.com` |
 | Replies go to another domain | Medium | 12 | Not counted for verified share and invite notifications (Google Docs, Dropbox, DocuSign…), which put the person who shared in Reply-To, or for mailing lists whose Reply-To is the list's own address (`List-Post`/`List-Id`), unless that address is free webmail |
+| The From line lists addresses at more than one organisation | Medium | 12 | `ceo@acme.com, x@evil.top`: apps show only one of them |
 | Bounce address on another domain | Low | 3 | Normal for newsletters, so it barely counts |
 | Name imitates a brand with look-alike letters | Critical | 35 | "Mlcrosoft", "Trust WaIIet" |
 | Sent from a throwaway app address | Medium | 15 | "KingsChip" from `perfect1-b41cf.firebaseapp.com` |

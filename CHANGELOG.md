@@ -7,6 +7,35 @@ All notable changes to Unmask. The format follows [Keep a Changelog](https://kee
 ### Added
 - **Scam radar:** when someone reports a scam, every other Unmask user is warned about emails that match it, and nobody's email is shared. **Report this scam** sends only one-way fingerprints (of the scam's website, sender domain, files, subject shape and layout) as a GitHub issue; once two people report the same one, it goes onto a public list that every copy of Unmask downloads and checks on the device. Scam watch cases are on it from the start.
 - **Your year with Unmask:** a shareable picture of the year: emails checked, warnings, scams stopped, the brand faked most, the top trick, your riskiest week and longest streak. Made from the counts on your device.
+- **Warnings where they were missing:** middle-clicks, picture maps, SVG links, phone and message links, forms and replies in other languages are now stopped before they open or send. Family mode has no way past them.
+- **"Not checked" is said out loud**, everywhere, when Unmask could not read an email or part of it, instead of a clean result.
+- **Forwarded emails are looked inside:** a scam a relative forwards to you is judged by its original sender and links.
+- **More languages:** wording checks for 14 more languages, and about 70 more brands.
+- **For schools and companies:** managed settings an administrator can lock, a shared protection list, switches for every outside service, ready-made policy files and a [data protection sheet](docs/TRUST.md).
+- **Protection list:** paste suppliers from a spreadsheet, undo a removal, and import a file made for an administrator. The limits are now 500 companies and 500 people.
+- **Practice:** 16 new emails, topics for home and work, class codes, sender and link evidence, the ones you missed at the end, and answers to download.
+- **Family:** a recovery code for the PIN, a phone number for the helper, and a log of risky emails that were opened.
+- **Bigger text**, better keyboard and screen reader use, and a panel with five tabs instead of eight.
+- **Website:** one-click install in Edge, Brave and Opera, the message checker on phones, search engine basics and a check that fails the build on a broken link.
+
+### Changed
+- **The benchmark is honest about new scams.** It now has 400 phishing emails no check was written against: **82.5%** are caught. The 86.5% published before came from emails that had also been used to improve the checks.
+- **Website access is asked for when a feature needs it**, not at install.
+- API keys are stored apart, and the scripts inside Gmail and Outlook never load them.
+- In a private window Unmask checks emails but remembers nothing. Settings → Privacy can delete what it remembers, or everything.
+- A warning you hide stays hidden after a reload, with a button to show it again.
+
+### Fixed
+- Genuine Microsoft 365 (`onmicrosoft.com`) mail, `paypal.co.uk`, supplier invoices sent through accounting services, gift card adverts and everyday requests are no longer called scams.
+- A stray `%` in an image address no longer removes the warning, and a very long or crafted email no longer freezes Gmail.
+- The mark in the inbox can no longer land on a different email.
+- **Protect** can no longer save a scammer's address as the real one.
+- A link without `https://` is checked like any other.
+- Text shared to the message checker on Android stays on the phone and never reaches the web server.
+- The yearly recap counts the first and last days of the year in the right year.
+- Reports claim only the evidence there is, keep file names in every language, and say when a PDF can't show a letter.
+- An error page from PhishTank is no longer read as "no record of this link".
+- Redirect tracing refuses private network addresses in every notation.
 
 ## [0.7.0] - 2026-11-25
 

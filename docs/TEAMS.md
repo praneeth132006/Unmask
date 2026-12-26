@@ -260,6 +260,18 @@ Browser extensions only run in browsers. For the rest there are two add-ins, bot
 
 **For your help desk:** a red banner means don't click, don't reply, report it. Unmask never deletes or blocks an email. "Not checked" means just that, not "safe".
 
+## Paying suppliers safely
+
+Fake invoices and "our bank details have changed" emails can come from a supplier's real, hacked mailbox. Then every sender check passes. **"Nothing looks wrong" never confirms a bank account.** Use these rules for every payment:
+
+1. **New or changed bank details: call first.** Use the number on an old paid invoice or your contract, never one from the email.
+2. **Two people** approve new payees and any payment above an amount you choose.
+3. **Read the account name back** from your bank's payee check. If it doesn't match, stop.
+4. **No rush, no secrets.** Urgency or "don't tell anyone" is a reason to wait.
+5. Add your suppliers under **Protection list → Add many suppliers from a spreadsheet**, so Unmask warns when somebody imitates them.
+
+Paid already? Call your bank at once: the first hours matter most.
+
 ## Turn off the welcome tab
 
 Unmask opens a one-time welcome tab on install. To stop that on managed browsers, set the policy `skipWelcome` to `true` next to `protectionList`, in the same place (Google Admin's *Policy for extensions* box, the registry, Intune, a Mac profile or Firefox's `policies.json`).

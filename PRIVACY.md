@@ -59,12 +59,13 @@ These third-party services have their own privacy policies:
 
 | What | Details | How to remove it |
 |---|---|---|
-| Settings and API keys | Kept as you typed them, not encrypted. Anyone who can use this computer's account can read them | Settings, or remove the extension |
+| Settings and API keys | Kept as you typed them, not encrypted. The keys are stored apart, and Unmask's scripts inside Gmail and Outlook never load them. Anyone who can use this computer's account can read them | Settings, or remove the extension |
 | Who emails you | Address, display name, counts, dates, how their emails are usually built, and a one-way code for each bank account they gave (never the account number); at most 5,000 senders | Settings → Privacy → **Forget all** |
 | Recent results | For the last 1,000 conversations: the conversation's id, the verdict, up to three reasons and the risky links | Settings → Privacy → **Delete what it remembers** |
 | Weekly counts | Numbers, imitated brand names and kinds of trick, for two years | Settings → Privacy → **Delete what it remembers** |
 | Your protection list, family helper and PIN fingerprint | What you entered | Settings |
 | Answers from public registries | A website's age, certificates and mail records, for up to 30 days, so the same question isn't asked again | Settings → Privacy → **Delete what it remembers** |
+| Warnings you hid | The ids of up to 300 emails | Settings → Privacy → **Delete what it remembers** |
 | Family log | In family mode only: the last 50 times a High risk email was opened or a risky click or reply was stopped, with the sender's address and the date | Settings → Privacy → **Delete what it remembers** |
 | Websites you trusted, wrong PIN tries, the helper's phone number | What you entered or clicked | Settings → Privacy → **Delete everything** |
 | Report details | The analyst name and organisation you typed for reports | Settings → Privacy → **Delete what it remembers** |
@@ -92,6 +93,10 @@ The [permissions page](docs/PERMISSIONS.md) explains each one in more detail: wh
 
 Unmask has no analytics, no advertising, and no accounts. It does not sell or share data.
 
+## Your rights
+
+The project keeps no data about you, so there is nothing to request from it. What Unmask saved is in your browser, and you can see and delete it there. Data you chose to send to another service is covered by that service's policy, and requests go to them. Public GitHub reports can be edited or deleted by the person who posted them.
+
 ## Contact
 
-Open an issue at https://github.com/praneeth132006/Unmask/issues.
+Questions: open an issue at https://github.com/praneeth132006/Unmask/issues. Issues are public, so leave personal details out. For something private, use [a private security report](https://github.com/praneeth132006/Unmask/security/advisories/new).
