@@ -71,7 +71,7 @@ export function PrivacyTab({
                 <li key={p.n} id={`unmask-pixel-${p.n}`} className="px-3 py-2.5" onMouseEnter={() => onHoverPixel?.(p)} onMouseLeave={() => onHoverPixel?.(null)}>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold">
-                      <span className="mr-1.5 inline-block rounded-full bg-[var(--bad)] px-1.5 text-[10px] font-bold text-white">{p.n}</span>
+                      <span className="mr-1.5 inline-block rounded-full bg-[var(--bad)] px-1.5 text-[10px] font-bold text-[var(--on-bad)]">{p.n}</span>
                       {p.service ?? 'Unknown service'} <span className="font-normal text-[var(--text-3)]">· {p.host}</span>
                     </span>
                   </div>

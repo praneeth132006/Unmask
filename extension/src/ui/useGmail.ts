@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
+import type { Report } from '../core/types';
 import type { HighlightTarget } from '../lib/highlight';
 import { isOutlookUrl } from '../lib/outlookDom';
 import type { FetchRawResponse, GmailMessageRef, GmailState, InboxStatus, PanelRequest, ReportPhishingResponse, StateChanged } from '../lib/messages';
@@ -28,6 +29,7 @@ export function useGmail() {
   const [status, setStatus] = useState<GmailStatus>('not-gmail');
   const [state, setState] = useState<GmailState | null>(null);
   const [app, setApp] = useState<MailApp>('gmail');
+  const [origin, setOrigin] = useState<string | null>(null);
   const tabIdRef = useRef<number | null>(null);
   tabIdRef.current = tabId;
 
@@ -42,6 +44,7 @@ export function useGmail() {
     }
     setTabId(tab.id);
     setApp(outlook ? 'outlook' : 'gmail');
+    setOrigin(tab.url ? new URL(tab.url).origin : null);
     try {
       const s = (await browser.tabs.sendMessage(tab.id, { type: 'unmask:get-state' } satisfies PanelRequest)) as GmailState | undefined;
       setState(s ?? null);
@@ -97,6 +100,15 @@ export function useGmail() {
     [tabId],
   );
 
+  /** Sends the panel's newest verdict to the banner, so both always say the same. */
+  const sendReport = useCallback(
+    (message: GmailMessageRef, report: Report) => {
+      if (tabId === null) return;
+      browser.tabs.sendMessage(tabId, { type: 'unmask:report-updated', message, report: { ...report, annotatedHtml: null } } satisfies PanelRequest).catch(() => {});
+    },
+    [tabId],
+  );
+
   const reportPhishing = useCallback(
     async (message: GmailMessageRef): Promise<ReportPhishingResponse> => {
       if (tabId === null) return { ok: false, error: 'No Gmail tab is active.' };
@@ -123,5 +135,5 @@ export function useGmail() {
     if (tabId !== null) await browser.tabs.reload(tabId);
   }, [tabId]);
 
-  return { status, state, app, tabId, fetchRaw, refresh, reloadTab, highlight, reportPhishing, inboxStatus };
+  return { status, state, app, origin, tabId, sendReport, fetchRaw, refresh, reloadTab, highlight, reportPhishing, inboxStatus };
 }

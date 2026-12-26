@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { deleteSaved } from '../../lib/deleteAll';
 import { patchSettings, setLookups, type Settings } from '../../lib/settings';
 import { clearHistory, historySize, loadHistory } from '../../lib/historyStore';
-import { Button, Card, SectionTitle } from './ui';
+import { Button, Card } from './ui';
 import { Icon } from './Icon';
 import { SERVICES, ServiceSetup, type Service } from './ServiceSetup';
 import { ProtectionPanel } from './ProtectionPanel';
@@ -78,6 +78,20 @@ export function Toggle({ checked, onChange, title, children }: { checked: boolea
   );
 }
 
+/** A settings section that shows its state while closed. */
+function Section({ title, state, open = false, id, children }: { title: string; state: string; open?: boolean; id?: string; children: ReactNode }) {
+  return (
+    <details open={open} id={id} className="group mt-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow)]">
+      <summary className="flex cursor-pointer select-none items-center gap-2 rounded-2xl px-3.5 py-3 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
+        <h3 className="mr-auto">{title}</h3>
+        <span className="text-[11px] font-normal text-[var(--text-2)]">{state}</span>
+        <Icon name="chevron" className="h-3.5 w-3.5 text-[var(--text-3)] transition-transform group-open:rotate-90" />
+      </summary>
+      <div className="px-2 pb-2.5">{children}</div>
+    </details>
+  );
+}
+
 function HistoryRow() {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
@@ -132,7 +146,6 @@ function DeleteRow() {
 }
 
 export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settings; onClose: () => void; onSaved: (s: Settings) => void }) {
-  const [advanced, setAdvanced] = useState(Boolean(settings.backendUrl));
   const [unlocked, setUnlocked] = useState(false);
   const update = async (patch: Partial<Settings>) => {
     onSaved(await patchSettings(patch));
@@ -149,7 +162,7 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
     return (
       <div>
         {header}
-        <SettingsLock settings={settings} onUnlock={() => setUnlocked(true)} />
+        <SettingsLock settings={settings} onUnlock={() => setUnlocked(true)} onReset={() => update({ familyPinHash: '', familyPinSalt: '', familyRecoveryHash: '' })} />
       </div>
     );
   }
@@ -160,11 +173,54 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
 
       <Card className="!bg-[var(--accent-soft)] !border-[var(--accent-border)]">
         <p className="text-xs text-[var(--text-2)]">
-          <strong className="text-[var(--text)]">Unmask works without any setup.</strong> Every check on the Overview runs inside your browser. The services below add optional extra checks you start with a button.
+          <strong className="text-[var(--text)]">Unmask works without any setup.</strong> Every check on the Summary runs inside your browser. Changes save as you make them.
         </p>
       </Card>
 
-      <SectionTitle>Appearance</SectionTitle>
+      <Section title="Protection inside your mailbox" open state={(['gmailBanner','clickProtection','inboxBadges','peekButtons','scanInbox'] as const).every((k) => settings[k]) ? 'All on' : (['gmailBanner','clickProtection','inboxBadges','peekButtons','scanInbox'] as const).some((k) => settings[k]) ? 'Partly on' : 'Off'}>
+      <Card className="divide-y divide-[var(--border)]">
+        <Toggle checked={settings.peekButtons} onChange={(v) => void update({ peekButtons: v })} title="Peek button in the inbox">
+          Check an email from the inbox list without opening it, so its trackers never fire. Gmail only.
+        </Toggle>
+        <Toggle checked={settings.scanInbox} onChange={(v) => void update({ scanInbox: v })} title="Check new emails before I open them">
+          Unmask checks up to 15 unread emails in the list you're looking at and marks the risky ones before you open them. Downloads each email's source from Gmail, like Peek; images and trackers never load. Gmail only.
+        </Toggle>
+        <Toggle checked={settings.gmailBanner} onChange={(v) => void update({ gmailBanner: v })} title="Warning banner on risky emails">
+          A red or amber banner above the email with the main reasons, without opening this panel.
+        </Toggle>
+        <Toggle checked={settings.inboxBadges} onChange={(v) => void update({ inboxBadges: v })} title="Risk badges in the inbox list">
+          Marks risky senders in the email list before you open anything. Gmail only.
+        </Toggle>
+        <Toggle checked={settings.clickProtection} onChange={(v) => void update({ clickProtection: v })} title="Check before risky links and replies">
+          Shows “Wait, this goes to …” before a risky link opens, and warns when Reply would go to a different address.
+        </Toggle>
+      </Card>
+
+      <Card>
+        <Toggle
+          checked={settings.loginGuard}
+          onChange={(v) => void (async () => {
+            if (v && !(await requestLoginGuard())) return;
+            await update({ loginGuard: v });
+          })()}
+          title="Warn on fake sign-in pages on any website"
+        >
+          When a page with a password box pretends to be PayPal, Microsoft, your bank or another brand it isn’t, Unmask warns you before you type. Needs access to the sites you visit; the page is checked on this device and nothing is sent.
+        </Toggle>
+      </Card>
+
+      </Section>
+
+      <Section title="Family mode" state={settings.familyMode ? (settings.helperName ? `On, with ${settings.helperName}` : 'On') : 'Off'}>
+      <FamilySettings settings={settings} update={update} />
+
+      </Section>
+
+      <Section title="People and companies I trust" id="unmask-trust" state="Your protection list">
+        <ProtectionPanel />
+      </Section>
+
+      <Section title="Appearance and reading" state={[settings.largeText && 'Larger text', settings.simpleMode && 'Simple'].filter(Boolean).join(', ') || 'Standard'}>
       <Card>
         <div className="flex rounded-lg bg-[var(--surface-2)] p-0.5" role="radiogroup" aria-label="Theme">
           {(
@@ -191,73 +247,31 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
         <p className="mt-1.5 text-[11px] text-[var(--text-3)]">System follows your computer’s light or dark setting. Also switchable from the header.</p>
         <div className="mt-3 border-t border-[var(--border)] pt-3">
           <Toggle checked={settings.largeText} onChange={(v) => void update({ largeText: v })} title="Larger text">
-            Makes everything in the panel about 15% bigger, for easier reading.
+            Makes the panel, the warnings inside your mailbox and Unmask’s pages about a third bigger.
           </Toggle>
         </div>
         <div className="mt-3 border-t border-[var(--border)] pt-3">
           <Toggle checked={settings.simpleMode} onChange={(v) => void update({ simpleMode: v })} title="Simple mode: plain words first">
-            The Summary shows the verdict, the reasons in everyday words and what to do, with the technical red flags folded away. All tabs (Sender, Links, Files, Body, Privacy, Headers) stay available.
+            Shows the verdict, the reasons in everyday words and what to do. Everything technical waits behind “Show expert details”.
           </Toggle>
         </div>
       </Card>
 
-      <FamilySettings settings={settings} update={update} />
+      </Section>
 
-      <SectionTitle>Protection inside Gmail</SectionTitle>
+      <Section title="Privacy" state={settings.autoDomainAge || settings.domainIntel || settings.ipIntel || settings.scamRadar ? 'Some lookups on' : 'Works offline'}>
       <Card className="divide-y divide-[var(--border)]">
-        <Toggle checked={settings.peekButtons} onChange={(v) => void update({ peekButtons: v })} title="Peek button in the inbox">
-          Check an email from the inbox list without opening it, so its trackers never fire.
-        </Toggle>
-        <Toggle checked={settings.scanInbox} onChange={(v) => void update({ scanInbox: v })} title="Check new emails before I open them">
-          Unmask checks up to 15 unread emails in the list you're looking at and marks the risky ones before you open them. Downloads each email's source from Gmail, like Peek; images and trackers never load.
-        </Toggle>
-        <Toggle checked={settings.gmailBanner} onChange={(v) => void update({ gmailBanner: v })} title="Warning banner on risky emails">
-          A red or amber banner above the email with the main reasons, without opening this panel.
-        </Toggle>
-        <Toggle checked={settings.inboxBadges} onChange={(v) => void update({ inboxBadges: v })} title="Risk badges in the inbox list">
-          Marks risky senders in the email list before you open anything.
-        </Toggle>
-        <Toggle checked={settings.clickProtection} onChange={(v) => void update({ clickProtection: v })} title="Check before risky links and replies">
-          Shows “Wait, this goes to …” before a risky link opens, and warns when Reply would go to a different address.
-        </Toggle>
-      </Card>
-
-      <ProtectionPanel />
-
-      <SectionTitle>Extra checks</SectionTitle>
-      <Card className="divide-y divide-[var(--border)]">
-        <ServiceRow service="virustotal" settings={settings} onChange={onSaved} />
-        <ServiceRow service="urlscan" settings={settings} onChange={onSaved} />
-        <ServiceRow service="hybrid" settings={settings} onChange={onSaved} />
-        <ServiceRow service="abusech" settings={settings} onChange={onSaved} />
-      </Card>
-
-      {settings.urlscanApiKey && (
-        <p className="mt-1.5 px-1 text-[11px] text-[var(--text-3)]">
-          Sandbox scans are always <strong className="text-[var(--text-2)]">private</strong>: only your key can see the result and screenshot. They never appear in urlscan.io’s public feed or search, or in urlscan Pro for its partners. Free plan: 50 a day.
-        </p>
-      )}
-
-      <SectionTitle>Beyond email</SectionTitle>
-      <Card>
         <Toggle
-          checked={settings.loginGuard}
-          onChange={(v) => void (async () => {
-            if (v && !(await requestLoginGuard())) return;
-            await update({ loginGuard: v });
-          })()}
-          title="Warn on fake sign-in pages on any website"
+          checked={!settings.scamRadar && !settings.autoDomainAge && !settings.domainIntel && !settings.ipIntel}
+          onChange={(v) => void (v ? setLookups({ autoDomainAge: false, domainIntel: false, ipIntel: false }).then(() => patchSettings({ scamRadar: false })) : setLookups({ autoDomainAge: true, domainIntel: true }).then(() => patchSettings({ scamRadar: true }))).then(onSaved)}
+          title="Work offline: send and fetch nothing by itself"
         >
-          When a page with a password box pretends to be PayPal, Microsoft, your bank or another brand it isn’t, Unmask warns you before you type. Needs access to the sites you visit; the page is checked on this device and nothing is sent.
+          Turns off every automatic lookup below. Unmask then goes online only when you press a button that says so.
         </Toggle>
-      </Card>
-
-      <SectionTitle>Privacy</SectionTitle>
-      <Card className="divide-y divide-[var(--border)]">
         <Toggle checked={settings.senderHistory} onChange={(v) => void update({ senderHistory: v })} title="Remember who emails me">
           Powers “first contact” warnings and spots impostors using a contact’s name. The list stays in this browser and is never uploaded.
         </Toggle>
-        {settings.senderHistory && <HistoryRow />}
+        <HistoryRow />
         <Toggle checked={settings.scamRadar} onChange={(v) => void update({ scamRadar: v })} title="Scam radar: warn about scams others reported">
           Downloads a list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on this device. Nothing about your email is sent. Reporting a scam yourself is a separate button on risky emails.
         </Toggle>
@@ -278,17 +292,24 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
         )}
       </Card>
 
-      <SectionTitle
-        right={
-          <button type="button" className="text-[11px] font-medium text-[var(--accent)]" onClick={() => setAdvanced((a) => !a)}>
-            {advanced ? 'Hide' : 'Show'}
-          </button>
-        }
-      >
-        Advanced
-      </SectionTitle>
-      {advanced && (
-        <Card>
+      </Section>
+
+      <Section title="Scanning services" state={`${(['vtApiKey', 'urlscanApiKey', 'hybridApiKey', 'abuseChKey'] as const).filter((k) => settings[k]).length} of 4 connected`}>
+        <p className="mb-2 px-1.5 text-[11px] text-[var(--text-3)]">Optional extra checks. They run only when you press their button.</p>
+      <Card className="divide-y divide-[var(--border)]">
+        <ServiceRow service="virustotal" settings={settings} onChange={onSaved} />
+        <ServiceRow service="urlscan" settings={settings} onChange={onSaved} />
+        <ServiceRow service="hybrid" settings={settings} onChange={onSaved} />
+        <ServiceRow service="abusech" settings={settings} onChange={onSaved} />
+      </Card>
+
+      {settings.urlscanApiKey && (
+        <p className="mt-1.5 px-1 text-[11px] text-[var(--text-3)]">
+          Sandbox scans are always <strong className="text-[var(--text-2)]">private</strong>: only your key can see the result and screenshot. They never appear in urlscan.io’s public feed or search, or in urlscan Pro for its partners. Free plan: 50 a day.
+        </p>
+      )}
+
+        <Card className="mt-2.5">
           <div className="text-[13px] font-semibold">Redirect tracing</div>
           <p className="mt-0.5 text-[11px] text-[var(--text-3)]">How the <em>Trace redirects</em> button follows a link.</p>
           <div className="mt-2 space-y-1.5">
@@ -313,7 +334,7 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
             </div>
           )}
         </Card>
-      )}
+      </Section>
 
       <p className="mt-5 text-center text-[11px] text-[var(--text-3)]">
         Unmask {browser.runtime.getManifest?.().version ?? ''} ·{' '}

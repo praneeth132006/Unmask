@@ -119,9 +119,8 @@ export function ReportCard({
       <SectionTitle>Report or export</SectionTitle>
       <Card aria-label="Report or export">
         <div className="flex flex-wrap gap-1.5">
-          {onReportInGmail && (
+          {onReportInGmail && report.verdict === 'clear' && (
             <Button
-              variant={report.verdict === 'clear' ? 'secondary' : 'primary'}
               onClick={async () => {
                 setNote(null);
                 const r = await onReportInGmail();
@@ -233,7 +232,7 @@ export function ReportCard({
             </Button>
           </div>
         </div>
-        {note && <p className={`mt-2.5 text-xs ${note.ok ? 'text-[var(--text-2)]' : 'text-[var(--bad)]'}`}>{note.text}</p>}
+        {note && <p role="status" className={`mt-2.5 text-xs ${note.ok ? 'text-[var(--text-2)]' : 'text-[var(--bad)]'}`}>{note.text}</p>}
       </Card>
     </>
   );

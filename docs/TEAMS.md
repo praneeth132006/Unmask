@@ -21,7 +21,7 @@ Unmask is free for organisations too. There is no paid tier, no account and no s
 | See which computers have it | **Google Admin:** Devices → Chrome → Reports → *Apps & extensions usage*<br>**Microsoft:** the Edge or Chrome policy report in Intune |
 | See the emails people reported | **Google Workspace:** Admin console → Security → *Alert center* ("User reported phishing")<br>**Microsoft 365:** [security.microsoft.com](https://security.microsoft.com) → Submissions → *User reported* |
 | Change the list for everyone | Same place you set it. Browsers pick up the change by themselves. |
-| See what a single person sees | On their computer: Unmask → **Settings** → *Your protection list* |
+| See what a single person sees | On their computer: Unmask → **Settings** → *People and companies I trust* |
 
 ## Path A: share the list as a file
 
@@ -29,7 +29,7 @@ For families and small teams. One person sets up the list, everyone else imports
 
 ### Step 1. Fill in the protection list
 
-Open Unmask, click the **gear** (Settings), and scroll to **Your protection list**:
+Open Unmask, click **Settings**, and open **People and companies I trust**:
 
 - **Companies you use:** the name and real domain of your bank, phone company, payroll provider. *Example:* HDFC Bank → `hdfcbank.com, hdfcbank.net`.
 - **People who might be impersonated:** your boss, accountant or a parent, with every address they really use.

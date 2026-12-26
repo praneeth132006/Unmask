@@ -43,11 +43,11 @@ export function RadarReport({ report }: { report: Report }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="mr-auto flex items-center gap-1.5 font-medium text-[var(--text)]"><Icon name="shield" className="h-3.5 w-3.5 text-[var(--accent)]" /> {known ? 'Others reported this scam too' : 'Warn other Unmask users'}</p>
         <Button onClick={() => { window.open(radarIssueUrl(indicators, brand, version), '_blank', 'noopener'); setSent(true); }}>
-          <Icon name="external" className="h-3.5 w-3.5" /> {known ? 'Add my report' : 'Report this scam'}
+          <Icon name="external" className="h-3.5 w-3.5" /> {known ? 'Add my report on GitHub' : 'Report on GitHub'}
         </Button>
       </div>
       <p className="mt-1.5 text-[var(--text-2)]">
-        Shares {indicators.length} fingerprint{indicators.length === 1 ? '' : 's'}, never the email. When two people report the same scam, everyone’s Unmask warns about it.
+        Shares {indicators.length} fingerprint{indicators.length === 1 ? '' : 's'}, never the email. When two people report the same scam, everyone’s Unmask warns about it. Public, under your GitHub name.
       </p>
       <details className="mt-1.5 text-[var(--text-3)]">
         <summary className="cursor-pointer">What is shared</summary>

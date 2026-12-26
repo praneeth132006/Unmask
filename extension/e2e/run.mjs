@@ -129,7 +129,7 @@ await tab.waitForTimeout(300);
 await tab.click('.a3s a');
 const familyButtons = await tab.locator('[data-unmask-dialog] button, [data-unmask-dialog] a').allTextContents().catch(() => []);
 const askHref = (await tab.locator('[data-unmask-dialog] a', { hasText: 'Ask Sam' }).getAttribute('href').catch(() => '')) ?? '';
-check(JSON.stringify(familyButtons) === '["Ask Sam","Go back"]' && askHref.startsWith('mailto:sam@example.org?'), `family mode offers only "Ask Sam" and "Go back" (${familyButtons.join(', ')})`);
+check(JSON.stringify(familyButtons) === '["Ask Sam","Go back"]' && askHref.startsWith('https://mail.google.com/mail/') && askHref.includes('sam%40example.org'), `family mode offers only "Ask Sam" and "Go back" (${familyButtons.join(', ')})`);
 if (process.env.UNMASK_E2E_SHOTS) await tab.screenshot({ path: join(process.env.UNMASK_E2E_SHOTS, 'family-dialog.png') });
 await tab.locator('[data-unmask-dialog] button', { hasText: 'Go back' }).click();
 await sw.evaluate(() => chrome.storage.local.get('unmask:settings').then((r) => chrome.storage.local.set({ 'unmask:settings': { ...(r['unmask:settings'] ?? {}), familyMode: false } })));
@@ -215,7 +215,8 @@ check(pixelMark?.found === 1 && markText === '● Tracking pixel 1 is here', `th
 const pixelEmail = ['From: "Shop" <news@shop.com>', 'Subject: Sale', 'Content-Type: text/html; charset=utf-8', '',
   '<p>Our autumn sale starts today.</p><img src="https://cdn.shop.com/banner.jpg" width="600"><p>Unsubscribe | Privacy</p><img src="https://open.list-manage.com/track/open.php?u=1&amp;id=2" width="1" height="1">'].join('\r\n');
 await panel.setInputFiles('input[type=file]', { name: 'shop.eml', mimeType: 'message/rfc822', buffer: Buffer.from(pixelEmail) });
-await panel.locator('[role="tab"]', { hasText: 'Privacy' }).click().catch(() => {});
+await panel.locator('[role="tab"]', { hasText: 'Message' }).click().catch(() => {});
+await panel.locator('[role="tab"]', { hasText: 'Trackers' }).click().catch(() => {});
 const where = (await panel.locator('#unmask-pixel-1').textContent({ timeout: 5000 }).catch(() => '')) ?? '';
 check(where.includes('Image 2 of 2, at the very end of the email’s visible text (100% of the way down), after “Our autumn sale starts today. Unsubscribe | Privacy”'), `Privacy tab says where the pixel is ("${where.slice(0, 120)}")`);
 await panel.locator('#unmask-pixel-1 button', { hasText: 'Show it in the safe view' }).click().catch(() => {});
@@ -259,7 +260,8 @@ const lureText = (await panel.locator('body').textContent()) ?? '';
 check(/High risk/.test(lureText), 'an email with 2026 lures is rated High risk');
 check(lureText.includes('Looks like a fake job offer'), 'the panel names the fake job offer');
 check(/Calendar invite about “[^”]+” links to payroll-verify\.top/.test(lureText), 'the panel flags the calendar invite’s payroll link');
-await panel.locator('[role="tab"]', { hasText: 'Documents' }).click().catch(() => {});
+await panel.locator('[role="tab"]', { hasText: 'Files' }).first().click().catch(() => {});
+await panel.locator('[role="tab"]', { hasText: 'Inside documents' }).click().catch(() => {});
 const docsText = await panel.getByText('SVG image contains JavaScript').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
 check(docsText, 'the Documents tab shows the SVG runs JavaScript');
 if (process.env.UNMASK_E2E_SHOTS) await panel.screenshot({ path: join(process.env.UNMASK_E2E_SHOTS, 'lures-documents.png'), fullPage: true });
@@ -283,20 +285,32 @@ const aiCards = await panel.getByLabel('On-device AI').count();
 check(hasModel || aiCards === 0, `on-device AI is skipped cleanly where Chrome has no model (model: ${hasModel}, cards: ${aiCards})`);
 await panel.evaluate(() => chrome.storage.local.get('unmask:settings').then((r) => chrome.storage.local.set({ 'unmask:settings': { ...(r['unmask:settings'] ?? {}), onDeviceAi: false } })));
 
-// The tabs (including Headers) must be there in both normal and simple mode.
+// The full panel has five tabs with Headers under Sender. Simple mode shows only the answer until asked.
 for (const simpleMode of [false, true]) {
   await panel.evaluate((v) => chrome.storage.local.get('unmask:settings').then((r) => chrome.storage.local.set({ 'unmask:settings': { ...(r['unmask:settings'] ?? {}), simpleMode: v } })), simpleMode);
   await panel.reload();
   await panel.setInputFiles('input[type=file]', { name: 'phish.eml', mimeType: 'message/rfc822', buffer: Buffer.from(fixture) });
-  await panel.waitForSelector('[role="tab"]', { timeout: 10000 }).catch(() => {});
-  const tabs = await panel.locator('[role="tab"]').allTextContents();
-  const names = tabs.map((t) => t.replace(/\d+/g, '').trim());
-  const all = ['Summary', 'Sender', 'Links', 'Files', 'Body', 'Privacy', 'Headers'].every((n) => names.includes(n));
-  check(all, `all 7 tabs shown with simple mode ${simpleMode ? 'on' : 'off'} (${names.join(', ')})`);
+  await panel.getByRole('button', { name: 'I already clicked or paid' }).waitFor({ timeout: 10000 }).catch(() => {});
+  if (process.env.UNMASK_E2E_SHOTS) await panel.screenshot({ path: join(process.env.UNMASK_E2E_SHOTS, `panel-${simpleMode ? 'simple' : 'full'}.png`), fullPage: true });
+  if (simpleMode) {
+    check((await panel.locator('[role="tab"]').count()) === 0, 'simple mode shows no tabs');
+    await panel.getByRole('button', { name: 'Show expert details' }).click().catch(() => {});
+  }
+  const names = (await panel.locator('[role="tab"]').allTextContents()).map((t) => t.replace(/\d+/g, '').trim());
+  check(names.join() === 'Summary,Sender,Links,Files,Message', `five tabs with simple mode ${simpleMode ? 'on, after asking for details' : 'off'} (${names.join(', ')})`);
+  await panel.locator('[role="tab"]', { hasText: 'Sender' }).click().catch(() => {});
   await panel.locator('[role="tab"]', { hasText: 'Headers' }).click().catch(() => {});
   const headersShown = await panel.getByText(/^All headers \(\d+\)$/).waitFor({ timeout: 5000 }).then(() => true, () => false);
-  check(headersShown, `the Headers tab opens with simple mode ${simpleMode ? 'on' : 'off'}`);
+  check(headersShown, `Headers opens under Sender with simple mode ${simpleMode ? 'on' : 'off'}`);
 }
+await panel.locator('[role="tab"]', { hasText: 'Summary' }).click().catch(() => {});
+await panel.getByRole('button', { name: 'I already clicked or paid' }).click().catch(() => {});
+await panel.getByRole('button', { name: 'I typed a password or code' }).click().catch(() => {});
+check(await panel.getByText('Change that password now').waitFor({ timeout: 3000 }).then(() => true, () => false), '"I already clicked or paid" gives steps for a stolen password');
+if (process.env.UNMASK_E2E_SHOTS) await panel.screenshot({ path: join(process.env.UNMASK_E2E_SHOTS, 'already.png'), fullPage: true });
+await panel.getByRole('button', { name: 'Settings', exact: true }).click().catch(() => {});
+check(await panel.getByText('Protection inside your mailbox').waitFor({ timeout: 3000 }).then(() => true, () => false), 'Settings opens in sections');
+if (process.env.UNMASK_E2E_SHOTS) await panel.screenshot({ path: join(process.env.UNMASK_E2E_SHOTS, 'settings.png'), fullPage: true });
 await panel.close();
 
 // Reload the extension, as when you press ↻ in chrome://extensions. The old content script is now orphaned.

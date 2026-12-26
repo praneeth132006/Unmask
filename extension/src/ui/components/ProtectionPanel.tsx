@@ -3,7 +3,7 @@ import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, suggestTrusted, 
 import { EMPTY_HISTORY, type SenderHistory } from '../../analyzers/history';
 import { loadHistory } from '../../lib/historyStore';
 import { isEmptyProtection, loadManagedProtection, loadOwnProtection, onProtectionChanged, updateProtection } from '../../lib/protectionStore';
-import { Button, Card, SectionTitle } from './ui';
+import { Button, Card } from './ui';
 import { Icon } from './Icon';
 
 const input = 'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none';
@@ -40,14 +40,14 @@ function AddPair({ namePlaceholder, valuePlaceholder, onAdd }: { namePlaceholder
         }
       }}
     >
-      <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} />
+      <input className={input} value={name} onChange={(e) => setName(e.target.value)} aria-label={namePlaceholder} placeholder={namePlaceholder} />
       <div className="flex gap-1.5">
-        <input className={input} value={value} onChange={(e) => setValue(e.target.value)} placeholder={valuePlaceholder} />
+        <input className={input} value={value} onChange={(e) => setValue(e.target.value)} aria-label={valuePlaceholder} placeholder={valuePlaceholder} />
         <Button type="submit" disabled={!name.trim() || !value.trim()}>
           Add
         </Button>
       </div>
-      {error && <p className="text-[11px] text-[var(--bad)]">{error}</p>}
+      {error && <p role="alert" className="text-[11px] text-[var(--bad)]">{error}</p>}
     </form>
   );
 }
@@ -111,7 +111,6 @@ export function ProtectionPanel() {
 
   return (
     <>
-      <SectionTitle>Your protection list</SectionTitle>
       <Card id="unmask-protection-list" className="space-y-3">
         <p className="text-[11px] text-[var(--text-3)]">
           Tell Unmask who scammers are likely to pretend to be. Anything imitating them gets the strongest warning. Stays in this browser; you can share it as a file.
@@ -193,7 +192,7 @@ export function ProtectionPanel() {
               setTrustedValue('');
             }}
           >
-            <input className={input} value={trustedValue} onChange={(e) => setTrustedValue(e.target.value)} placeholder="anna@acme.com or acme.com" />
+            <input className={input} value={trustedValue} onChange={(e) => setTrustedValue(e.target.value)} aria-label="Address or domain to trust" placeholder="anna@acme.com or acme.com" />
             <Button type="submit" disabled={!trustedValue.trim()}>
               Add
             </Button>
@@ -251,7 +250,7 @@ export function ProtectionPanel() {
               }}
             />
           </div>
-          {note && <p className="mt-1.5 text-[11px] text-[var(--text-2)]">{note}</p>}
+          {note && <p role="status" className="mt-1.5 text-[11px] text-[var(--text-2)]">{note}</p>}
         </div>
       </Card>
     </>

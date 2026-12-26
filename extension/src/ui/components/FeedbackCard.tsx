@@ -53,7 +53,7 @@ export function FeedbackCard({ report }: { report: Report }) {
           <p className="text-[var(--text-2)]">This is everything that will be shared. The email itself, your address and the links are never included.</p>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-[var(--surface-2)] p-2 font-mono text-[11px]" aria-label="What will be shared">{`${text.title}\n${text.why}`}</pre>
           <div className="flex flex-wrap gap-1.5">
-            <a className="inline-flex items-center rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-white" href={feedbackUrl(report, opts)} target="_blank" rel="noopener noreferrer">
+            <a className="inline-flex items-center rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-[var(--on-accent)]" href={feedbackUrl(report, opts)} target="_blank" rel="noopener noreferrer">
               Open a GitHub issue
             </a>
             <CopyButton value={`${text.title}\n${text.why}`} label="Copy instead" />

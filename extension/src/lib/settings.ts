@@ -48,9 +48,12 @@ export interface Settings {
   /** The person to ask in family mode. */
   helperName: string;
   helperEmail: string;
-  /** SHA-256 of salt + PIN; empty when Settings aren't locked. */
+  helperPhone: string;
+  /** A slow (PBKDF2) fingerprint of the PIN; empty when Settings aren't locked. */
   familyPinHash: string;
   familyPinSalt: string;
+  /** Fingerprint of the recovery code shown once when the PIN is set. */
+  familyRecoveryHash: string;
   /** Settings layout version, for one-time upgrades of saved settings. */
   settingsVersion: number;
 }
@@ -98,8 +101,10 @@ export const DEFAULT_SETTINGS: Settings = {
   familyMode: false,
   helperName: '',
   helperEmail: '',
+  helperPhone: '',
   familyPinHash: '',
   familyPinSalt: '',
+  familyRecoveryHash: '',
   settingsVersion: 2,
 };
 

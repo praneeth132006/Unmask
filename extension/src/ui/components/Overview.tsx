@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { confirmPayees } from '../../lib/historyStore';
 import { FeedbackCard } from './FeedbackCard';
 import { ScoreBreakdownCard } from './ScoreBreakdownCard';
@@ -11,6 +11,10 @@ import { targetHint } from '../targets';
 import { lessonFor, LESSONS_URL } from '../../core/lessons';
 import { plainSummary } from '../../core/plain';
 import { concernsHeading, isNotChecked, trackerChipLabel, verdictLabel } from '../../core/facts';
+import { registrableDomain } from '../../lib/domain';
+import { AlreadyDone } from './AlreadyDone';
+import type { Helper, MailHome } from '../../lib/family';
+import { Button } from './ui';
 import { hypotheses, limitations } from '../../core/assessment';
 
 const VERDICT = {
@@ -60,36 +64,41 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
   );
 }
 
-export function VerdictCard({ report }: { report: Report }) {
-  const v = isNotChecked(report) ? NOT_CHECKED : VERDICT[report.verdict];
+/** The address in full, with the part that decides who it is in bold. */
+function Address({ address }: { address: string }) {
+  const org = registrableDomain(address.split('@').pop() ?? '');
+  const at = org ? address.toLowerCase().lastIndexOf(org) : -1;
+  return (
+    <span className="break-all font-mono text-[12px] text-[var(--text)]">
+      {at < 0 ? address : <>{address.slice(0, at)}<strong>{address.slice(at)}</strong></>}
+    </span>
+  );
+}
+
+export function VerdictCard({ report, simple = false }: { report: Report; simple?: boolean }) {
+  const unread = isNotChecked(report);
+  const v = unread ? NOT_CHECKED : VERDICT[report.verdict];
   const label = verdictLabel(report);
   const note = label === 'Low risk' ? 'Nothing typical of phishing. A few minor points are listed below; they are worth knowing, not alarming.' : plainSummary(report).headline;
   const from = report.email.from;
+  const mark = unread ? '?' : report.verdict === 'clear' ? '✓' : '!';
   return (
-    <div className={`rounded-xl border ${v.border} ${v.bg} p-3`}>
+    <section className={`rounded-xl border ${v.border} ${v.bg} p-3`} aria-label="Verdict">
       <div className="flex items-center gap-3">
-        {isNotChecked(report) ? <span className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border-[6px] border-[var(--border)] text-xl font-bold text-[var(--text-2)]" aria-hidden="true">?</span> : <ScoreRing score={report.score} color={v.ring} />}
+        {unread || simple ? <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-[5px] text-xl font-bold ${v.text}`} style={{ borderColor: v.ring }} aria-hidden="true">{mark}</span> : <ScoreRing score={report.score} color={v.ring} />}
         <div className="min-w-0">
-          <div className={`text-[15px] font-semibold ${v.text}`}>{label}</div>
+          <h2 id="unmask-verdict" tabIndex={-1} className={`text-[16px] font-semibold ${v.text}`}>{label}</h2>
           <p className="mt-0.5 text-xs leading-snug text-[var(--text-2)]">{note}</p>
         </div>
       </div>
       <div className="mt-3 border-t border-[var(--border)] pt-2.5 text-xs">
-        <div className="truncate font-medium text-[var(--text)]" title={report.email.subject}>
+        <div>{from ? <Address address={from.address} /> : 'Unknown sender'}</div>
+        {from?.name && <div className="text-[11px] text-[var(--text-2)]">calls itself “{from.name.length > 60 ? `${from.name.slice(0, 60)}…` : from.name}”</div>}
+        <div className="mt-1 line-clamp-2 break-words font-medium text-[var(--text)]" title={report.email.subject}>
           {report.email.subject || '(no subject)'}
         </div>
-        <div className="truncate text-[var(--text-2)]" title={from?.address}>
-          {from ? (
-            <>
-              {from.name && <span>{from.name} · </span>}
-              <span className="font-mono text-[11px]">{from.address}</span>
-            </>
-          ) : (
-            'Unknown sender'
-          )}
-        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -103,7 +112,7 @@ function SummaryChips({ report, onOpen }: { report: Report; onOpen: (tab: TabId)
   const authOk = report.auth.dmarc === 'pass' && !authTricked;
   const authBad = report.auth.dmarc === 'fail' || report.auth.spf === 'fail' || authTricked;
   const chips: { tab: TabId; label: string; tone: 'good' | 'bad' | 'warn' | 'info' }[] = [
-    { tab: 'sender', label: authOk ? 'Sender verified' : authTricked ? 'Signature passes, but misused' : authBad ? 'Sender not verified' : 'Sender unverified', tone: authOk ? 'good' : authBad ? 'bad' : 'warn' },
+    { tab: 'sender', label: authOk ? `Really from ${registrableDomain(report.email.from?.domain ?? '')}` : authTricked ? 'Signature passes, but misused' : authBad ? 'Sender not verified' : 'Sender unverified', tone: authOk ? 'good' : authBad ? 'bad' : 'warn' },
     { tab: 'links', label: report.links.length ? `${flaggedLinks}/${report.links.length} links flagged` : 'No links', tone: flaggedLinks ? 'bad' : 'good' },
     { tab: 'attachments', label: report.attachments.length ? `${riskyFiles}/${report.attachments.length} files risky` : 'No files', tone: riskyFiles ? 'bad' : 'good' },
     { tab: 'privacy', label: trackerLabel, tone: trackers ? 'warn' : 'good' },
@@ -119,7 +128,7 @@ function SummaryChips({ report, onOpen }: { report: Report; onOpen: (tab: TabId)
           onClick={() => onOpen(c.tab)}
           className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-left text-[11px] font-medium shadow-[var(--shadow)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]"
         >
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot[c.tone]}`} />
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot[c.tone]}`} aria-hidden="true" />
           <span className={`truncate ${tone[c.tone]}`}>{c.label}</span>
         </button>
       ))}
@@ -149,8 +158,9 @@ function FindingRow({ f, onHover, onOpen, lessons }: { f: Finding; onHover: (f: 
         onClick={() => onOpen(f)}
         className="group flex w-full gap-2.5 px-3 py-2.5 text-left transition-colors enabled:hover:bg-[var(--surface-2)] disabled:cursor-default"
       >
-        <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${s.dot}`} title={s.label} />
+        <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
+          <span className="sr-only">{s.label}: </span>
           <span className="block text-[13px] font-medium leading-snug text-[var(--text)]">{f.title}</span>
           {f.detail && <span className="mt-0.5 block break-words text-xs leading-snug text-[var(--text-2)]">{f.detail}</span>}
         </span>
@@ -204,16 +214,23 @@ function PayeeConfirm({ report }: { report: Report }) {
 }
 
 function Group({ title, findings, onHover, onOpen, lessons }: { title: string; findings: Finding[]; onHover: (f: Finding | null) => void; onOpen: (f: Finding) => void; lessons?: Set<string> }) {
+  const [all, setAll] = useState(false);
   if (!findings.length) return null;
+  const shown = all || findings.length <= 6 ? findings : findings.slice(0, 5);
   return (
     <>
       <SectionTitle>{title}</SectionTitle>
       <Card className="!p-0 overflow-hidden">
         <ul className="divide-y divide-[var(--border)]">
-          {findings.map((f) => (
+          {shown.map((f) => (
             <FindingRow key={f.id} f={f} onHover={onHover} onOpen={onOpen} lessons={lessons} />
           ))}
         </ul>
+        {shown.length < findings.length && (
+          <button type="button" className="w-full border-t border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--accent)]" onClick={() => setAll(true)}>
+            Show all {findings.length}
+          </button>
+        )}
       </Card>
     </>
   );
@@ -256,20 +273,22 @@ export function AssessmentCard({ report }: { report: Report }) {
 }
 
 /** "In plain words": the verdict as an everyday sentence, its reasons, and what to do. */
-export function PlainCard({ report }: { report: Report }) {
+export function PlainCard({ report, headline = true }: { report: Report; /** Off where the verdict card above already says it. */ headline?: boolean }) {
   const p = plainSummary(report);
   const tone = report.verdict === 'high' ? 'var(--bad)' : report.verdict === 'suspicious' ? 'var(--warn)' : isNotChecked(report) ? 'var(--text)' : 'var(--good)';
   return (
     <Card className="mt-3" aria-label="In plain words">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">In plain words</div>
-      <p className="mt-1 text-[15px] font-semibold leading-snug" style={{ color: tone }}>
-        {p.headline}
-      </p>
+      {headline && (
+        <p className="mt-1 text-[15px] font-semibold leading-snug" style={{ color: tone }}>
+          {p.headline}
+        </p>
+      )}
       {p.reasons.length > 0 && (
         <ul className="mt-1.5 space-y-1 text-[13px] leading-snug text-[var(--text)]">
           {p.reasons.map((r) => (
             <li key={r} className="flex gap-2">
-              <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: tone }} />
+              <span className="unmask-dot mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: tone }} aria-hidden="true" />
               {r}
             </li>
           ))}
@@ -283,8 +302,42 @@ export function PlainCard({ report }: { report: Report }) {
   );
 }
 
+/** The first things to do, straight under the verdict. */
+function ActionRow({ report, onReport, helper, home }: { report: Report; onReport?: ReportAction; helper?: Helper; home?: MailHome }) {
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [already, setAlready] = useState(false);
+  if (report.verdict === 'clear') return null;
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-1.5">
+        {onReport && (
+          <Button
+            variant={report.verdict === 'high' ? 'primary' : 'secondary'}
+            onClick={async () => {
+              const r = await onReport.run();
+              setNote(r.ok ? { ok: true, text: `${onReport.app} is asking you to confirm. Finish the report there.` } : { ok: false, text: r.error ?? `Could not open ${onReport.app}’s report menu.` });
+            }}
+          >
+            <Icon name="flag" className="h-3.5 w-3.5" /> Report phishing in {onReport.app}
+          </Button>
+        )}
+        <Button aria-expanded={already} onClick={() => setAlready(!already)}>I already clicked or paid</Button>
+      </div>
+      <p className={`text-xs ${note ? 'mt-1.5' : ''} ${note?.ok ? 'text-[var(--text-2)]' : 'text-[var(--bad)]'}`} role="status">{note?.text}</p>
+      {already && <AlreadyDone report={report} helper={helper} home={home} onClose={() => setAlready(false)} />}
+    </div>
+  );
+}
+
+/** The mail app's own "report phishing", which asks the user to confirm. */
+export interface ReportAction { app: 'Gmail' | 'Outlook'; run: () => Promise<{ ok: boolean; error?: string }> }
+
 export function Overview({
   report,
+  onReport,
+  helper,
+  home,
+  exportCard,
   onHoverFinding,
   onOpenFinding,
   onOpenTab,
@@ -292,6 +345,11 @@ export function Overview({
   simple = false,
 }: {
   simple?: boolean;
+  onReport?: ReportAction;
+  helper?: Helper;
+  home?: MailHome;
+  /** Everything for reporting elsewhere and exporting. */
+  exportCard?: ReactNode;
   report: Report;
   onHoverFinding: (f: Finding | null) => void;
   onOpenFinding: (f: Finding) => void;
@@ -324,10 +382,11 @@ export function Overview({
       <ScoreBreakdownCard report={report} />
     </>
   );
-  if (isNotChecked(report)) return <PlainCard report={report} />;
+  if (isNotChecked(report)) return <PlainCard report={report} headline={false} />;
   return (
     <div>
-      <PlainCard report={report} />
+      <PlainCard report={report} headline={false} />
+      <ActionRow report={report} onReport={onReport} helper={helper} home={home} />
       {report.unchecked && (
         <Card className="mt-3" aria-label="What Unmask couldn’t check">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Not checked</div>
@@ -351,18 +410,20 @@ export function Overview({
         </Card>
       ))}
       <PayeeConfirm key={report.email.messageId ?? report.email.subject} report={report} />
+      {!simple && (red.length > 0 || report.verdict !== 'clear' ? <div className="mt-3">{technical}</div> : (
+        <details className="mt-3">
+          <summary className="cursor-pointer select-none rounded-lg px-1 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">Show what was checked</summary>
+          <div className="mt-2">{technical}</div>
+        </details>
+      ))}
       <ShareCard report={report} />
-      <RadarReport report={report} />
-      <div className="mt-3">
-        {simple ? (
-          <details className="group">
-            <summary className="cursor-pointer select-none rounded-lg px-1 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">Show the technical details ({report.verdict === 'clear' ? `${red.length} point${red.length === 1 ? '' : 's'} worth knowing` : `${red.length} red flag${red.length === 1 ? '' : 's'}`})</summary>
-            <div className="mt-2">{technical}</div>
-          </details>
-        ) : (
-          technical
-        )}
-      </div>
+      {!simple && (
+        <details className="mt-3">
+          <summary className="cursor-pointer select-none rounded-lg px-1 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">Report to others, or export</summary>
+          <RadarReport report={report} />
+          {exportCard}
+        </details>
+      )}
       <FeedbackCard report={report} />
     </div>
   );

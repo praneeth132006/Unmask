@@ -207,7 +207,7 @@ function ProtectButtons({ report, settings }: { report: Report; settings: Settin
   const [done, setDone] = useState<{ note: string; undo: () => Promise<unknown> } | null>(null);
 
   if (report.verdict !== 'clear' || report.notChecked || report.findings.some((f) => f.points > 0 && DOUBTED.test(f.id))) {
-    return <p className="mt-2 text-[11px] text-[var(--text-3)]">You can’t trust or protect a sender from an email with warnings: that would save a possible scammer’s address as the real one. To add the real person or company, use Settings → Your protection list.</p>;
+    return <p className="mt-2 text-[11px] text-[var(--text-3)]">You can’t trust or protect a sender from an email with warnings: that would save a possible scammer’s address as the real one. To add the real person or company, use Settings → People and companies I trust.</p>;
   }
 
   const same = (n: string) => n.trim().toLowerCase() === name.trim().toLowerCase();
@@ -218,7 +218,7 @@ function ProtectButtons({ report, settings }: { report: Report; settings: Settin
     }
     const before = await loadOwnProtection();
     if (kind === 'contact' && before.contacts.some((c) => same(c.name) && !c.addresses.includes(address.toLowerCase()))) {
-      setProblem(`${name} is already on your list with another address. If this one is real too, add it in Settings → Your protection list.`);
+      setProblem(`${name} is already on your list with another address. If this one is real too, add it in Settings → People and companies I trust.`);
       return;
     }
     const has = kind === 'trusted' ? before.trusted.includes(address.toLowerCase()) : before.contacts.some((c) => same(c.name));

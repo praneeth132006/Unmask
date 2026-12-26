@@ -12,6 +12,7 @@ import { plainSummary } from '../core/plain';
 export interface Helper {
   name: string;
   email: string;
+  phone?: string;
 }
 
 /** Addresses and links are written so they can't be clicked by mistake: paypa1-support[.]xyz. */
@@ -25,7 +26,7 @@ export function validHelper(h: Partial<Helper> | undefined): h is Helper {
 export type MailHome = { app: 'gmail'; account: string } | { app: 'outlook'; origin: string } | null;
 
 /** The message to the helper: what Unmask found, in plain words, with nothing clickable in it. */
-export function askHelperText(helper: Helper, report: Report): { subject: string; body: string } {
+export function askHelperText(helper: Helper, report: Report, already?: string): { subject: string; body: string } {
   const p = plainSummary(report);
   const from = report.email.from;
   const body = [
@@ -38,15 +39,15 @@ export function askHelperText(helper: Helper, report: Report): { subject: string
     `Unmask says: ${verdictLabel(report)}`,
     ...(p.reasons.length ? ['', 'Why:', ...p.reasons.map((r) => `- ${defang(r)}`)] : []),
     '',
-    'If I have already clicked, replied, paid or typed a password, I will write it here:',
+    ...(already ? [`Please help me with this: ${already}`] : ['If I have already clicked, replied, paid or typed a password, I will write it here:']),
     '',
   ].join('\n');
   return { subject: 'Can you check this email for me?', body };
 }
 
 /** A new message to the helper, opened in the user's own mail. Nothing is sent until they press Send. */
-export function askHelperLink(helper: Helper, report: Report, home: MailHome = null): string {
-  const { subject, body } = askHelperText(helper, report);
+export function askHelperLink(helper: Helper, report: Report, home: MailHome = null, already?: string): string {
+  const { subject, body } = askHelperText(helper, report, already);
   const to = encodeURIComponent(helper.email.trim());
   const s = encodeURIComponent(subject);
   const b = encodeURIComponent(body);

@@ -5,8 +5,11 @@ import { AiCard } from './components/AiCard';
 import { browser } from 'wxt/browser';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PEEK_KEY, type InboxStatus, type PendingPeek } from '../lib/messages';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { analyzeRawEmail, withExtraFindings } from '../core/analyze';
+import { analyzePasted, pastedKind } from '../core/pasted';
+import { onProtectionChanged } from '../lib/protectionStore';
+import type { MailHome } from '../lib/family';
 import type { AttachmentInfo, Finding, LinkInfo, Report, TabId } from '../core/types';
 import { domainAgeFindings, lookupDomainAge, type DomainAge } from '../integrations/rdap';
 import { certFindings, lookupCerts, lookupMailRecords, mailRecordFindings, postureFindings, type DomainIntel } from '../integrations/domainIntel';
@@ -22,7 +25,7 @@ import { loadHistory, rememberSender } from '../lib/historyStore';
 import { loadProtection } from '../lib/protectionStore';
 import { loadRadar } from '../lib/radarStore';
 import { decodeImageInBrowser } from '../lib/imageDecode';
-import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, patchSettings, SAVE_FAILED, type Settings, type Theme } from '../lib/settings';
+import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, SAVE_FAILED, type Settings } from '../lib/settings';
 import type { HighlightTarget } from '../lib/highlight';
 import { brandOwningDomain, FREE_MAIL_DOMAINS } from '../analyzers/brands';
 import { GmailFetchError, messageKey, useGmail } from './useGmail';
@@ -47,15 +50,24 @@ type Source = { kind: 'gmail'; key: string } | { kind: 'file'; name: string } | 
 const MAX_EMAIL_BYTES = 40 * 1024 * 1024;
 const GUIDE_URL = 'https://praneeth132006.github.io/Unmask/guide.html';
 
+/** The five places in a report; some have a second page. */
+const GROUPS: { id: TabId; label: string; pages: TabId[] }[] = [
+  { id: 'overview', label: 'Summary', pages: ['overview'] },
+  { id: 'sender', label: 'Sender', pages: ['sender', 'headers'] },
+  { id: 'links', label: 'Links', pages: ['links'] },
+  { id: 'attachments', label: 'Files', pages: ['attachments', 'documents'] },
+  { id: 'body', label: 'Message', pages: ['body', 'privacy'] },
+];
+
 const TAB_LABEL: Record<TabId, string> = {
   overview: 'Summary',
-  sender: 'Sender',
+  sender: 'Who sent it',
   links: 'Links',
   attachments: 'Files',
-  documents: 'Documents',
-  body: 'Body',
+  documents: 'Inside documents',
+  body: 'Text',
   headers: 'Headers',
-  privacy: 'Privacy',
+  privacy: 'Trackers',
 };
 
 export function App() {
@@ -74,6 +86,8 @@ export function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [expert, setExpert] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const runId = useRef(0);
   const cache = useRef(new Map<string, { report: Report; raw: string | ArrayBuffer }>());
   /** Source of the email on screen, for the .eml download. */
@@ -93,13 +107,6 @@ export function App() {
   }, []);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   useEffect(() => applyTextSize(settings.largeText), [settings.largeText]);
-
-  const cycleTheme = () => {
-    const order: Theme[] = ['system', 'light', 'dark'];
-    const theme = order[(order.indexOf(settings.theme) + 1) % order.length]!;
-    setSettings({ ...settings, theme });
-    void patchSettings({ theme });
-  };
 
   /** Merge findings from online checks, ignoring results that arrive after the user moved on. */
   const addFindings = useCallback((run: number, findings: Finding[]) => {
@@ -185,6 +192,8 @@ export function App() {
   const analyze = useCallback(
     async (load: () => Promise<string | ArrayBuffer>, src: Source, cacheKey?: string) => {
       const run = ++runId.current;
+      returnTo.current = { scrollY: 0, findingId: null };
+      window.scrollTo({ top: 0 });
       setSource(src);
       setError(null);
       setDomainAge({ status: 'idle' });
@@ -206,7 +215,9 @@ export function App() {
         const now = await loadSettings();
         const history = now.senderHistory ? await loadHistory() : undefined;
         const source = cached?.raw ?? (await load());
-        const r = cached?.report ?? (await analyzeRawEmail(source, { history, protection: await loadProtection(), radar: await loadRadar(), decodeImage: decodeImageInBrowser }));
+        const opts = { history, protection: await loadProtection(), radar: await loadRadar(), decodeImage: decodeImageInBrowser };
+        const pasted = src.kind === 'file' && typeof source === 'string' && pastedKind(source) !== 'email';
+        const r = cached?.report ?? (pasted ? await analyzePasted(source, opts) : await analyzeRawEmail(source, opts));
         if (run !== runId.current) return;
         if (cacheKey) cache.current.set(cacheKey, { report: r, raw: source });
         setRaw(source);
@@ -229,6 +240,14 @@ export function App() {
     },
     [checkDomainAge, checkIntel, checkDkim, checkSenderIp],
   );
+
+  // Trusting a sender or adding a contact changes the answer: check the email on screen again.
+  const again = useRef<() => void>(() => {});
+  again.current = () => {
+    cache.current.clear();
+    if (raw !== null && source) void analyze(async () => raw, source, source.kind === 'file' ? undefined : source.key);
+  };
+  useEffect(() => onProtectionChanged(() => again.current()), []);
 
   // "Read it safely" from a Peek card in Gmail: show that message without it being opened there.
   const gmailTabId = gmail.tabId;
@@ -282,6 +301,11 @@ export function App() {
   // Refs keep `highlight` stable, so unrelated re-renders don't wipe an outline the user is hovering.
   const messageRef = useRef(currentMessage);
   messageRef.current = currentMessage;
+  // Online checks can change the verdict after the banner was drawn: tell the mail page.
+  const sendReport = gmail.sendReport;
+  useEffect(() => {
+    if (report && messageRef.current) sendReport(messageRef.current, report);
+  }, [report, sendReport]);
   const gmailHighlight = gmail.highlight;
   const highlight = useCallback(
     (target: HighlightTarget | null) => {
@@ -312,6 +336,7 @@ export function App() {
     setFocus(nextFocus);
     setTab(next);
     if (!nextFocus) window.scrollTo({ top: 0 });
+    // The tab bar is rebuilt around the new page; keep the keyboard on the tab that was chosen.
   };
   const onOpenFinding = (f: Finding) => {
     const fc = toFocus(f.target);
@@ -378,13 +403,30 @@ export function App() {
         { id: 'links', count: report.links.length, alert: report.links.some((l) => l.flags.some((f) => f.severity === 'high' || f.severity === 'critical')) },
         { id: 'attachments', count: report.attachments.length, alert: report.attachments.some((a) => a.flags.some((f) => f.severity === 'high' || f.severity === 'critical')) },
         ...(documentsAvailable(report)
-          ? [{ id: 'documents' as const, count: report.attachments.filter((a) => !a.inline && a.forensics).length || undefined, alert: report.attachments.some((a) => !a.inline && a.forensics?.anomalies.some((x) => x.severity === 'high' || x.severity === 'critical')) }]
+          ? [{ id: 'documents' as const, count: report.attachments.filter((a) => !a.inline && a.forensics).length || undefined, alert: report.attachments.some((a) => !a.inline && (a.flags.some((f) => f.severity === 'high' || f.severity === 'critical') || a.forensics?.anomalies.some((x) => x.severity === 'high' || x.severity === 'critical'))) }]
           : []),
         { id: 'body', alert: report.hidden.length > 0 },
         { id: 'privacy', count: report.trackers.pixels.length + report.trackers.trackedLinkCount },
         { id: 'headers' },
       ]
     : [];
+
+  const homeOf = (): MailHome => (gmail.app === 'outlook' ? (gmail.origin ? { app: 'outlook', origin: gmail.origin } : null) : gmail.status === 'ready' ? { app: 'gmail', account: gmail.state?.accountIndex ?? '0' } : null);
+  const helper = settings.familyMode ? { name: settings.helperName, email: settings.helperEmail, phone: settings.helperPhone } : undefined;
+  const simple = settings.simpleMode && !expert;
+  const groups = GROUPS.map((g) => ({ ...g, tabs: tabs.filter((t) => g.pages.includes(t.id)) })).filter((g) => g.tabs.length);
+  const group = groups.find((g) => g.pages.includes(tab));
+  /** Arrow keys move between tabs, as screen-reader users expect. */
+  const onTabKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const all = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
+    all[next]!.focus();
+    all[next]!.click();
+  };
 
   const onFindings = (findings: Finding[]) => addFindings(runId.current, findings);
 
@@ -408,60 +450,66 @@ export function App() {
             <span className="text-sm font-semibold tracking-tight">Unmask</span>
           </button>
           <div className="flex items-center gap-0.5">
-            <label className="cursor-pointer rounded-lg p-1.5 text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]" title="Open an .eml file">
-              <Icon name="upload" />
-              <input
-                type="file"
-                accept=".eml,message/rfc822,.txt"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) openFile(f);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-            <Button variant="ghost" className="!p-1.5" title="Paste raw email source" aria-label="Paste raw email source" onClick={() => { setShowSettings(false); setPasting(true); }}>
-              <Icon name="paste" />
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".eml,message/rfc822,.txt"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) openFile(f);
+                e.target.value = '';
+              }}
+            />
+            <Button variant="ghost" className="!px-2" onClick={() => { setShowSettings(false); setPasting(true); }}>
+              <Icon name="paste" className="h-3.5 w-3.5" /> Check something else
             </Button>
-            <Button variant="ghost" className="!p-1.5" title={`Theme: ${settings.theme} (click to change)`} onClick={cycleTheme}>
-              <Icon name={settings.theme === 'light' ? 'sun' : settings.theme === 'dark' ? 'moon' : 'monitor'} />
-            </Button>
-            <a
-              className="rounded-lg p-1.5 text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
-              href={GUIDE_URL}
-              target="_blank"
-              rel="noreferrer"
-              title="User guide"
-            >
+            <a className="rounded-lg p-1.5 text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]" href={GUIDE_URL} target="_blank" rel="noreferrer" aria-label="User guide" title="User guide">
               <Icon name="help" />
             </a>
-            <Button variant="ghost" className="!p-1.5" title="Settings" onClick={() => setShowSettings(true)}>
-              <Icon name="gear" />
+            <Button variant="ghost" className="!px-2" onClick={() => setShowSettings(true)}>
+              <Icon name="gear" className="h-3.5 w-3.5" /> Settings
             </Button>
           </div>
         </div>
 
-        {/* The tabs are always shown: simple mode only folds the technical details on the Summary. */}
-        {report && !loading && !showSettings && !pasting && (
-          <nav className="flex flex-wrap gap-1 px-2 pb-2" role="tablist" aria-label="Report sections">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => (t.id === 'overview' ? backToSummary() : openTab(t.id))}
-                className={`relative shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  tab === t.id ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'
-                }`}
-              >
-                {TAB_LABEL[t.id]}
-                {t.count !== undefined && t.count > 0 && <span className="ml-1 text-[10px] text-[var(--text-3)]">{t.count}</span>}
-                {t.alert && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--bad)]" aria-label="has warnings" />}
-              </button>
-            ))}
-          </nav>
+        {report && !loading && !showSettings && !pasting && !simple && (
+          <>
+            <nav className="flex gap-0.5 px-2 pb-1.5" role="tablist" aria-label="Report sections" onKeyDown={onTabKey}>
+              {groups.map((g) => {
+                const on = g === group;
+                const count = g.tabs[0]!.count;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => (g.id === 'overview' ? backToSummary() : openTab(g.id))}
+                    className={`relative flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-medium transition-colors ${on ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'}`}
+                  >
+                    {g.label}
+                    {count !== undefined && count > 0 && <span className="ml-1 text-[10px] text-[var(--text-3)]">{count}</span>}
+                    {g.tabs.some((t) => t.alert) && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--bad)]" role="img" aria-label="has warnings" />}
+                  </button>
+                );
+              })}
+            </nav>
+            {group && group.tabs.length > 1 && (
+              <nav className="flex gap-1 border-t border-[var(--border)] px-2 py-1" role="tablist" aria-label={`${group.label} pages`} onKeyDown={onTabKey}>
+                {group.tabs.map((t) => (
+                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} onClick={() => openTab(t.id)} className={`rounded-md px-2 py-1 text-[11px] font-medium ${tab === t.id ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}>
+                    {TAB_LABEL[t.id]}
+                    {t.count !== undefined && t.count > 0 && <span className="ml-1 text-[10px] text-[var(--text-3)]">{t.count}</span>}
+                    {t.alert && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--bad)]" role="img" aria-label="has warnings" />}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </>
         )}
       </header>
 
@@ -476,13 +524,15 @@ export function App() {
           <SettingsPanel settings={settings} onClose={() => setShowSettings(false)} onSaved={setSettings} />
         ) : pasting ? (
           <PasteBox
+            onFile={() => fileInput.current?.click()}
+            onExample={() => { setPasting(false); void analyze(async () => EXAMPLE_EMAIL, { kind: 'file', name: 'Example phishing email' }); }}
             onCancel={() => setPasting(false)}
             onSubmit={(raw) => {
               setPasting(false);
               void analyze(async () => {
                 if (raw.length > MAX_EMAIL_BYTES) throw new Error(`The pasted text is too large. Unmask analyzes emails up to ${MAX_EMAIL_BYTES / 1024 / 1024} MB.`);
                 return raw;
-              }, { kind: 'file', name: 'Pasted source' });
+              }, { kind: 'file', name: pastedKind(raw) === 'email' ? 'Pasted email' : 'Pasted message' });
             }}
           />
         ) : (
@@ -510,12 +560,12 @@ export function App() {
                     Back to Gmail
                   </button>
                 </div>
-                <p className="mt-0.5 text-[11px] text-[var(--text-2)]">Unmask has not loaded any of this email’s images or links, so none of its trackers have fired. The Body tab shows it with images blocked.</p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-2)]">Unmask has not loaded any of this email’s images or links, so none of its trackers have fired. The Message tab shows it with images blocked.</p>
               </div>
             )}
             {source?.kind === 'file' && (
               <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs text-[var(--accent)]">
-                <span className="truncate">Analyzing {source.name}</span>
+                <span className="truncate">Showing {source.name}</span>
                 {gmail.status === 'ready' && (
                   <button type="button" className="shrink-0 font-medium underline" onClick={backToGmail}>
                     Back to Gmail
@@ -540,13 +590,13 @@ export function App() {
             )}
 
             {loading && (
-              <div className="flex flex-col items-center gap-2 py-16 text-sm text-[var(--text-2)]">
+              <div className="flex flex-col items-center gap-2 py-16 text-sm text-[var(--text-2)]" role="status">
                 <Spinner /> Reading and analyzing the email…
               </div>
             )}
 
             {error && !loading && (
-              <div className="rounded-xl border border-[var(--bad)]/30 bg-[var(--bad-soft)] p-3 text-sm">
+              <div className="rounded-xl border border-[var(--bad)]/30 bg-[var(--bad-soft)] p-3 text-sm" role="alert">
                 <p className="font-semibold text-[var(--bad)]">Could not analyze this email</p>
                 <p className="mt-1 text-xs text-[var(--text-2)]">{error.message}</p>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -555,19 +605,9 @@ export function App() {
                       <Icon name="refresh" className="h-3.5 w-3.5" /> Try again
                     </Button>
                   )}
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-2)]">
+                  <Button onClick={() => fileInput.current?.click()}>
                     <Icon name="upload" className="h-3.5 w-3.5" /> Open .eml file
-                    <input
-                      type="file"
-                      accept=".eml,message/rfc822,.txt"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) openFile(f);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
+                  </Button>
                 </div>
                 {error.details.length > 0 && (
                   <details className="mt-2.5 text-xs">
@@ -590,7 +630,7 @@ export function App() {
             {report && !loading && (
               <>
                 {tab === 'overview' ? (
-                  <VerdictCard report={report} />
+                  <VerdictCard report={report} simple={simple} />
                 ) : (
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <button
@@ -609,7 +649,7 @@ export function App() {
                 <div className={tab === 'overview' ? 'pt-3' : ''} key={runId.current}>
                   {tab === 'overview' && (
                     <>
-                      {settings.familyMode && <AskHelperCard report={report} name={settings.helperName} email={settings.helperEmail} />}
+                      {helper && <AskHelperCard report={report} name={helper.name} email={helper.email} phone={helper.phone} home={homeOf()} />}
                       {settings.onDeviceAi && <AiCard report={report} onFindings={onFindings} />}
                       <Overview
                         report={report}
@@ -617,17 +657,23 @@ export function App() {
                         onHoverFinding={onHoverFinding}
                         onOpenFinding={onOpenFinding}
                         onOpenTab={(t) => openTab(t)}
-                        simple={settings.simpleMode}
+                        simple={simple}
+                        helper={helper}
+                        home={homeOf()}
+                        onReport={currentMessage ? { app: gmail.app === 'gmail' ? 'Gmail' : 'Outlook', run: () => gmail.reportPhishing(currentMessage) } : undefined}
+                        exportCard={
+                          <ReportCard
+                            report={report}
+                            raw={raw}
+                            gmailAccount={currentMessage && gmail.app === 'gmail' ? (gmail.state?.accountIndex ?? '0') : null}
+                            onReportInGmail={currentMessage && gmail.app === 'gmail' ? () => gmail.reportPhishing(currentMessage) : undefined}
+                          />
+                        }
                       />
+                      {settings.simpleMode && !report.notChecked && (
+                        <Button className="mt-3 w-full" aria-expanded={expert} onClick={() => setExpert(!expert)}>{expert ? 'Hide expert details' : 'Show expert details'}</Button>
+                      )}
                     </>
-                  )}
-                  {tab === 'overview' && (
-                    <ReportCard
-                      report={report}
-                      raw={raw}
-                      gmailAccount={currentMessage && gmail.app === 'gmail' ? (gmail.state?.accountIndex ?? '0') : null}
-                      onReportInGmail={currentMessage && gmail.app === 'gmail' ? () => gmail.reportPhishing(currentMessage) : undefined}
-                    />
                   )}
                   {tab === 'sender' && <SenderTab report={report} settings={settings} domainAge={domainAge} intel={intel} onCheckIntel={() => void checkIntel(report, runId.current)} onCheckAge={() => void checkDomainAge(report, runId.current)} onHoverSender={(on) => highlight(on ? { kind: 'sender' } : null)} />}
                   {tab === 'links' && (
@@ -753,13 +799,13 @@ function EmptyState({
           <p className="flex items-center gap-1.5 font-semibold text-[var(--text)]"><Icon name="eye" className="h-3.5 w-3.5 text-[var(--accent)]" /> Check emails without opening them</p>
           <p className="mt-1">Click <strong className="text-[var(--text)]">Peek</strong> next to a sender in your inbox: a text-only preview, so trackers never fire.</p>
           {inbox && inbox.peekButtons > 0 && <p className="mt-1.5 text-[var(--good)]">✓ Ready on {inbox.peekButtons} email{inbox.peekButtons === 1 ? '' : 's'} in this list.</p>}
-          {inbox && !inbox.peekEnabled && <p className="mt-1.5 text-[var(--warn)]">Peek is switched off in Settings → Protection inside Gmail.</p>}
+          {inbox && !inbox.peekEnabled && <p className="mt-1.5 text-[var(--warn)]">Peek is switched off in Settings → Protection inside your mailbox.</p>}
           {inbox && inbox.peekEnabled && inbox.rows > 0 && inbox.peekButtons === 0 && <p className="mt-1.5 text-[var(--warn)]">Adding Peek buttons to {inbox.rows} emails…</p>}
           {inbox && inbox.peekEnabled && inbox.rows === 0 && <p className="mt-1.5 text-[var(--text-3)]">Open your inbox or a label to see the email list.</p>}
         </div>
       )}
       {ready && app === 'outlook' && (
-        <p className="mx-auto mt-3 max-w-[320px] text-center text-[11px] text-[var(--text-3)]">In Outlook on the web, header checks (SPF, DKIM, DMARC) need … → View → View message source, pasted in with the clipboard button.</p>
+        <p className="mx-auto mt-3 max-w-[320px] text-center text-[11px] text-[var(--text-3)]">In Outlook on the web, header checks (SPF, DKIM, DMARC) need … → View → View message source, pasted in with “Check something else”.</p>
       )}
 
       <WeeklyCard />
@@ -791,13 +837,13 @@ function EmptyState({
 
       <details className="mx-auto mt-5 rounded-2xl border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs text-[var(--text-2)]">
         <summary className="cursor-pointer select-none font-medium text-[var(--text)]">Using another mail app?</summary>
-        <p className="mt-1.5 pb-1">Save the email as an <strong className="text-[var(--text)]">.eml</strong> file and drop it here, or paste its raw source with the clipboard button above. Outlook users can also add the <a className="text-[var(--accent)]" href="https://praneeth132006.github.io/Unmask/outlook.html" target="_blank" rel="noopener noreferrer">Outlook add-in</a>.</p>
+        <p className="mt-1.5 pb-1">Save the email as an <strong className="text-[var(--text)]">.eml</strong> file and drop it here, or paste it with “Check something else” above. Outlook users can also add the <a className="text-[var(--accent)]" href="https://praneeth132006.github.io/Unmask/outlook.html" target="_blank" rel="noopener noreferrer">Outlook add-in</a>.</p>
       </details>
     </div>
   );
 }
 
-function PasteBox({ onSubmit, onCancel }: { onSubmit: (raw: string) => void; onCancel: () => void }) {
+function PasteBox({ onSubmit, onCancel, onFile, onExample }: { onSubmit: (raw: string) => void; onCancel: () => void; onFile: () => void; onExample: () => void }) {
   const [raw, setRaw] = useState('');
   return (
     <div className="space-y-2.5">
@@ -805,27 +851,28 @@ function PasteBox({ onSubmit, onCancel }: { onSubmit: (raw: string) => void; onC
         <Button variant="ghost" className="!px-1.5" onClick={onCancel} aria-label="Back">
           <Icon name="back" />
         </Button>
-        <h2 className="text-[15px] font-semibold">Paste raw email source</h2>
+        <h2 className="text-[15px] font-semibold">Check something else</h2>
       </div>
-      <p className="text-xs text-[var(--text-2)]">
-        <strong className="text-[var(--text)]">Gmail:</strong> open the email → ⋮ → <em>Show original</em> → <em>Copy to clipboard</em>.<br />
-        <strong className="text-[var(--text)]">Outlook:</strong> open the email → … → <em>View</em> → <em>View message source</em>.
-      </p>
+      <label htmlFor="unmask-paste" className="block text-xs text-[var(--text-2)]">Paste a text message, a chat, a link, or a whole email.</label>
       <textarea
+        id="unmask-paste"
         autoFocus
         value={raw}
         onChange={(e) => setRaw(e.target.value)}
-        className="h-64 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 font-mono text-[11px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-        placeholder={'Delivered-To: you@example.com\nReceived: from …\n…'}
+        className="h-48 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-2.5 font-mono text-[11px] text-[var(--text)] focus:border-[var(--accent)]"
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button variant="primary" disabled={!raw.trim()} onClick={() => onSubmit(raw)}>
-          Analyze
+          Check it
         </Button>
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button onClick={onFile}><Icon name="upload" className="h-3.5 w-3.5" /> Open an email file (.eml)</Button>
+        <Button variant="ghost" onClick={onExample}>See an example</Button>
       </div>
+      <details className="text-xs text-[var(--text-2)]">
+        <summary className="cursor-pointer select-none font-medium text-[var(--text)]">How to copy a whole email</summary>
+        <p className="mt-1.5"><strong className="text-[var(--text)]">Gmail:</strong> open the email → ⋮ → <em>Show original</em> → <em>Copy to clipboard</em>.</p>
+        <p className="mt-1"><strong className="text-[var(--text)]">Outlook:</strong> open the email → … → <em>View</em> → <em>View message source</em>, then copy all of it.</p>
+      </details>
     </div>
   );
 }

@@ -53,12 +53,12 @@ describe('remembering a sender', () => {
     const { host, click } = await show(CLEAN, { ...DEFAULT_SETTINGS, familyMode: true, familyPinSalt: 's', familyPinHash: await hashPin('1234', 's') });
     await click('This is really');
     await click('Yes, remember');
-    expect(host.textContent).toContain('PIN isn’t right');
+    await vi.waitFor(() => act(async () => expect(host.textContent).toContain('PIN isn’t right')), 5000);
     expect((await loadOwnProtection()).contacts).toEqual([]);
     await updateProtection((l) => ({ ...l, contacts: [{ name: 'Tom Hill', addresses: ['tom.hill@outlook.com'] }] }));
     const other = await show(CLEAN);
     await other.click('This is really');
     await other.click('Yes, remember');
     expect((await loadOwnProtection()).contacts[0]!.addresses).toEqual(['tom.hill@outlook.com']);
-  });
+  }, 15_000);
 });

@@ -3,7 +3,7 @@ import type { Severity } from '../../core/types';
 
 /** Colour treatment per severity, all from the design tokens in style.css. */
 export const SEVERITY_STYLE: Record<Severity, { dot: string; pill: string; label: string; bar: string }> = {
-  critical: { dot: 'bg-[var(--bad)]', pill: 'bg-[var(--bad)] text-white', label: 'Critical', bar: 'bg-[var(--bad)]' },
+  critical: { dot: 'bg-[var(--bad)]', pill: 'bg-[var(--bad)] text-[var(--on-bad)]', label: 'Critical', bar: 'bg-[var(--bad)]' },
   high: { dot: 'bg-[var(--bad)]', pill: 'bg-[var(--bad-soft)] text-[var(--bad)]', label: 'High', bar: 'bg-[var(--bad)]' },
   medium: { dot: 'bg-[var(--warn)]', pill: 'bg-[var(--warn-soft)] text-[var(--warn)]', label: 'Medium', bar: 'bg-[var(--warn)]' },
   low: { dot: 'bg-[var(--warn)] opacity-60', pill: 'bg-[var(--warn-soft)] text-[var(--warn)]', label: 'Low', bar: 'bg-[var(--warn)] opacity-60' },
@@ -26,7 +26,7 @@ export function Card({ children, className = '', ...rest }: { children: ReactNod
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-2 mt-5 flex items-center justify-between first:mt-0">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">{children}</h3>
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">{children}</h2>
       {right}
     </div>
   );
@@ -37,7 +37,7 @@ const VARIANTS: Record<Variant, string> = {
   primary: 'bg-[var(--accent)] text-[var(--on-accent)] font-semibold shadow-[0_6px_18px_var(--accent-soft)] hover:bg-[var(--accent-hover)]',
   secondary: 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]',
   ghost: 'text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]',
-  danger: 'bg-[var(--bad)] text-white hover:opacity-90',
+  danger: 'bg-[var(--bad)] text-[var(--on-bad)] hover:opacity-90',
 };
 
 export function Button({ variant = 'secondary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
@@ -73,7 +73,7 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
         });
       }}
     >
-      <span role="status">{done === 'yes' ? 'Copied' : done === 'no' ? 'Copying was blocked' : label}</span>
+      <span role="status" aria-live="polite">{done === 'yes' ? 'Copied' : done === 'no' ? 'Copying was blocked' : label}</span>
     </Button>
   );
 }
@@ -87,7 +87,7 @@ export function Mono({ children, className = '' }: { children: ReactNode; classN
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
-  return <p className="mt-1.5 text-xs text-[var(--bad)]">{children}</p>;
+  return <p role="alert" className="mt-1.5 text-xs text-[var(--bad)]">{children}</p>;
 }
 
 export function Label({ children }: { children: ReactNode }) {

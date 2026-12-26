@@ -25,7 +25,7 @@ it('locks Settings behind the PIN in family mode', async () => {
   const settings = { ...DEFAULT_SETTINGS, familyMode: true, helperName: 'Sam', helperEmail: 'sam@example.org', familyPinSalt: 'ab', familyPinHash: await hashPin('2580', 'ab') };
   const { host, root } = await render(createElement(SettingsPanel, { settings, onClose: () => {}, onSaved: () => {} }));
   expect(host.textContent).toContain('Settings are locked');
-  expect(host.textContent).not.toContain('Protection inside Gmail');
+  expect(host.textContent).not.toContain('Protection inside your mailbox');
   const input = host.querySelector('input[aria-label="PIN"]') as HTMLInputElement;
   const type = async (v: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v); input.dispatchEvent(new Event('input', { bubbles: true })); });
   await type('1111');
@@ -35,7 +35,7 @@ it('locks Settings behind the PIN in family mode', async () => {
   await type('2580');
   await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Unlock')!.click());
   await flush();
-  expect(host.textContent).toContain('Protection inside Gmail');
+  expect(host.textContent).toContain('Protection inside your mailbox');
   expect(host.textContent).toContain('Settings are locked with a PIN');
   act(() => root.unmount());
 });

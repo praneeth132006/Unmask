@@ -30,7 +30,7 @@
   --border-strong: rgb(20 24 26 / 0.18);
   --text: #15181a;
   --text-2: #4a4f52;
-  --text-3: #6f7477;
+  --text-3: #63686b;
   --accent: #4f7425;
   --accent-hover: #5e8a2d;
   --on-accent: #ffffff;
@@ -38,10 +38,11 @@
   --accent-border: #cde2b1;
   --good: #3f7a1f;
   --good-soft: #eaf4df;
-  --warn: #a85f00;
+  --warn: #9a5600;
   --warn-soft: #fdf3e2;
-  --bad: #d42a2a;
+  --bad: #c42323;
   --bad-soft: #fdecea;
+  --on-bad: #ffffff;
   --info: #5d6266;
   --info-soft: #eef0eb;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 14px rgb(0 0 0 / 0.04);
@@ -56,7 +57,7 @@
   --border-strong: rgb(255 255 255 / 0.15);
   --text: #f1f3ee;
   --text-2: #b0b5b2;
-  --text-3: #868b8d;
+  --text-3: #969b9d;
   --accent: #9bd14c;
   --accent-hover: #b0e06a;
   --on-accent: #0f1409;
@@ -66,7 +67,8 @@
   --good-soft: rgb(155 209 76 / 0.1);
   --warn: #f2b33d;
   --warn-soft: rgb(242 179 61 / 0.12);
-  --bad: #ff5f5f;
+  --bad: #ff6b6b;
+  --on-bad: #1a0505;
   --bad-soft: rgb(255 95 95 / 0.11);
   --info: #9da1a3;
   --info-soft: #1b1f22;
@@ -83,7 +85,7 @@
     --border-strong: rgb(255 255 255 / 0.15);
     --text: #f1f3ee;
     --text-2: #b0b5b2;
-    --text-3: #868b8d;
+    --text-3: #969b9d;
     --accent: #9bd14c;
     --accent-hover: #b0e06a;
     --on-accent: #0f1409;
@@ -93,7 +95,8 @@
     --good-soft: rgb(155 209 76 / 0.1);
     --warn: #f2b33d;
     --warn-soft: rgb(242 179 61 / 0.12);
-    --bad: #ff5f5f;
+    --bad: #ff6b6b;
+  --on-bad: #1a0505;
     --bad-soft: rgb(255 95 95 / 0.11);
     --info: #9da1a3;
     --info-soft: #1b1f22;
@@ -129,7 +132,20 @@ body {
 }
 
 /* Larger text (Settings → Appearance), for anyone who finds the panel small. */
-:root[data-text='large'] body { zoom: 1.15; }
+:root[data-text='large'] body { zoom: 1.3; }
+
+/* Keyboard focus is visible on everything that can be focused, and never hidden under the sticky header. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h2[tabindex='-1']:focus, h3[tabindex='-1']:focus, main[tabindex='-1']:focus { outline: none; }
+html { scroll-padding-top: 7rem; }
+@media (forced-colors: active) {
+  .unmask-dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+  button, [role='tab'][aria-selected='true'] { border: 1px solid ButtonBorder; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print { header, button, select { display: none !important; } }
 
 /* Panel motion: small and quick; none when the system asks for less motion. */
 @media (prefers-reduced-motion: no-preference) {

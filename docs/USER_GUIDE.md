@@ -238,7 +238,7 @@ Unmask checks each email as you open it, even when its panel is closed:
 - **Before replying** to an email whose replies are set to go to a different address, Unmask shows where your answer would really go.
 - **First contact:** Unmask remembers, only on your device, who normally emails you. It tells you when a sender has never emailed you before, or when "PayPal" writes from a domain your PayPal emails never came from. It starts doing this after it has seen 10 senders.
 
-All of these are on by default; each can be switched off in **Settings → Protection inside Gmail**.
+All of these are on by default; each can be switched off in **Settings → Protection inside your mailbox**.
 
 ---
 
@@ -262,7 +262,7 @@ All of these are on by default; each can be switched off in **Settings → Prote
 
 The row's badge updates with the full result, so you won't need to Peek again.
 
-**New emails are checked automatically.** With **Settings → Protection inside Gmail → Check new emails before I open them** (on by default), Unmask Peeks at up to 15 unread emails in the list you're looking at, one at a time, and badges the risky ones before you open anything. Turn it off if you'd rather only check emails when you click Peek.
+**New emails are checked automatically.** With **Settings → Protection inside your mailbox → Check new emails before I open them** (on by default), Unmask Peeks at up to 15 unread emails in the list you're looking at, one at a time, and badges the risky ones before you open anything. Turn it off if you'd rather only check emails when you click Peek.
 
 **No Peek buttons?**
 1. Make sure you have version 0.3.0 or later: the version is at the bottom of Settings.
@@ -324,7 +324,7 @@ Scammers usually pretend to be *your* bank, *your* boss or *your* family. Tell U
 
 <img src="images/teams/settings-protection-list.png" width="300" align="right" alt="Your protection list in Settings: companies, people, trusted senders, export and import">
 
-Open **Settings → Your protection list**:
+Open **Settings → People and companies I trust**:
 
 - **Companies you use:** a name and its real domains, for example *Canara Bank* → `canarabank.com`. Unmask then flags emails that name it in the sender or subject but come from elsewhere, sender domains imitating it (`canarabnak.com`), and links to look-alikes (`canarabank-kyc.top`).
 - **People who might be impersonated:** a name and every real address they use, for example *Rahul Sharma* → `rahul@acme-corp.com`. An email calling itself "Rahul Sharma" from any other address gets a red warning. This is the classic "boss asks for gift cards" scam.
@@ -335,7 +335,7 @@ Open **Settings → Your protection list**:
 **Set it up once for everyone:**
 1. On your computer, fill in the list, then click **Export list**. You get `unmask-protection.json`.
 2. Send the file to family members or teammates (email, WhatsApp, a shared drive).
-3. On their computer: **Settings → Your protection list → Import list** and pick the file.
+3. On their computer: **Settings → People and companies I trust → Import list** and pick the file.
 
 Importing only adds to their list; it never deletes what they already have. The file contains only names, domains and addresses you typed, nothing from anyone's emails.
 
@@ -523,7 +523,7 @@ Open Settings with the **gear icon**. The **?** icon next to it opens this guide
 
 - **Extra checks:** each service shows **Connected** or **Not set up**, with buttons to set up, change or remove its key.
 - **urlscan.io scans** are always private (50 free per day). There is no setting: links in your email can contain personal tokens.
-- **Protection inside Gmail:** the warning banner, inbox badges, and the link and reply checks, each with its own switch.
+- **Protection inside your mailbox:** the warning banner, inbox badges, and the link and reply checks, each with its own switch.
 - **Privacy → Remember who emails me:** powers first-contact warnings. Shows how many senders are remembered, with **Forget all**.
 - **Privacy → Scam radar:** on by default. Downloads the public list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on your computer. Nothing about your email is sent.
 - **Privacy → Check how old the sender's domain is:** on by default. It sends only the domain name (for example `example.com`) to rdap.org, the public registry lookup.

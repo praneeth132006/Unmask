@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { Report } from '../../core/types';
-import { askHelperLink, validHelper } from '../../lib/family';
+import { askHelperLink, validHelper, type MailHome } from '../../lib/family';
 import { badges, thisAndLastWeek, weekSentence, type Stats } from '../../lib/stats';
 import { loadStats } from '../../lib/statsStore';
 import { Card } from './ui';
 
 /** "Not sure? Ask Sam": a ready-written email to the person the user trusts, sent from their own mail app. */
-export function AskHelperCard({ report, name, email }: { report: Report; name: string; email: string }) {
+export function AskHelperCard({ report, name, email, phone, home }: { report: Report; name: string; email: string; phone?: string; home?: MailHome }) {
   const helper = { name, email };
   if (!validHelper(helper) || report.verdict === 'clear') return null;
   const who = name.trim() || 'your helper';
   return (
     <Card className="mt-3 border-[var(--accent-border)] bg-[var(--accent-soft)]" aria-label="Ask for help">
       <p className="text-sm font-semibold">Not sure? Ask {who} before you do anything.</p>
-      <p className="mt-0.5 text-xs text-[var(--text-2)]">Opens an email to {email} in your own mail app, with what Unmask found. You choose whether to send it.</p>
-      <a className="mt-2 inline-flex items-center rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white" href={askHelperLink(helper, report)} target="_blank" rel="noopener noreferrer">
+      <p className="mt-0.5 text-xs text-[var(--text-2)]">Opens a message to {email} with what Unmask found. You choose whether to send it.{phone ? ` Or call ${phone}.` : ''}</p>
+      <a className="mt-2 inline-flex items-center rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]" href={askHelperLink(helper, report, home)} target="_blank" rel="noopener noreferrer">
         Ask {who}
       </a>
     </Card>
