@@ -264,6 +264,8 @@ export interface Report {
   verdict: Verdict;
   /** Set when the email couldn't be judged at all; a "clear" verdict then means "Not checked", never "nothing wrong". */
   notChecked?: string;
+  /** What was pasted, when it wasn't a whole email. */
+  kind?: 'email' | 'message' | 'link';
   /** Parts that weren't checked, each a plain sentence. */
   unchecked?: string[];
   /** Bank accounts the email or its files ask to be paid into. */

@@ -29,10 +29,7 @@ async function run(root: HTMLElement, text: string) {
   out.hidden = false;
   out.setAttribute('aria-busy', 'true');
   const report = await analyzePasted(text);
-  const raw = plainSummary(report);
-  // A pasted text isn't an email: say "message" so the words match what the person pasted.
-  const word = (t: string) => (report.kind === 'email' ? t : t.replace(/\bemails?\b/g, (w) => (w.endsWith('s') ? 'messages' : 'message')));
-  const s = { headline: word(raw.headline), reasons: raw.reasons.map(word), action: word(raw.action) };
+  const s = plainSummary(report);
   const b = scoreBreakdown(report);
   const max = Math.max(1, ...[...b.raised, ...b.lowered].map((p) => Math.abs(p.points)));
   const label = verdictLabel(report);

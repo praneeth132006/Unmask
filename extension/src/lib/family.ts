@@ -6,13 +6,13 @@
  * A PIN can lock Settings so the protection isn't switched off by accident.
  */
 import type { Report } from '../core/types';
+import { verdictLabel } from '../core/facts';
+import { plainSummary } from '../core/plain';
 
 export interface Helper {
   name: string;
   email: string;
 }
-
-const VERDICT = { high: 'High risk', suspicious: 'Suspicious', clear: 'No red flags found' } as const;
 
 /** Addresses and links are written so they can't be clicked by mistake: paypa1-support[.]xyz. */
 const defang = (s: string) => s.replace(/\bhttps?:\/\//gi, 'hxxp://').replace(/([a-z0-9-])\.([a-z]{2,})\b/gi, '$1[.]$2');
@@ -23,7 +23,7 @@ export function validHelper(h: Partial<Helper> | undefined): h is Helper {
 
 /** A mailto: link to the helper, with what Unmask found, in plain words. */
 export function askHelperLink(helper: Helper, report: Report): string {
-  const reasons = report.findings.filter((f) => f.points > 0 && (f.plain || f.title)).slice(0, 4).map((f) => `- ${defang(f.plain ?? f.title)}`);
+  const reasons = plainSummary(report).reasons.map((r) => `- ${defang(r)}`);
   const from = report.email.from;
   const body = [
     `Hi ${helper.name.trim() || 'there'},`,
@@ -32,7 +32,7 @@ export function askHelperLink(helper: Helper, report: Report): string {
     '',
     `From: ${from ? `${from.name ? `${from.name} ` : ''}<${defang(from.address)}>` : 'unknown'}`,
     `Subject: ${report.email.subject.slice(0, 160)}`,
-    `Unmask says: ${VERDICT[report.verdict]} (${report.score}/100)`,
+    `Unmask says: ${verdictLabel(report)}`,
     ...(reasons.length ? ['', 'Why:', ...reasons] : []),
     '',
     "I haven't clicked its links or opened its files.",

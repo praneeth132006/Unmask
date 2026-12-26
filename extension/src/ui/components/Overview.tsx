@@ -15,28 +15,22 @@ import { hypotheses, limitations } from '../../core/assessment';
 
 const VERDICT = {
   high: {
-    label: 'High risk',
     ring: 'var(--bad)',
     text: 'text-[var(--bad)]',
     bg: 'bg-[var(--bad-soft)]',
     border: 'border-[var(--bad)]/25',
-    note: 'Strong signs of phishing. Don’t click links, open attachments or reply.',
   },
   suspicious: {
-    label: 'Suspicious',
     ring: 'var(--warn)',
     text: 'text-[var(--warn)]',
     bg: 'bg-[var(--warn-soft)]',
     border: 'border-[var(--warn)]/25',
-    note: 'Some warning signs. Check with the sender another way before acting.',
   },
   clear: {
-    label: 'No red flags found',
     ring: 'var(--good)',
     text: 'text-[var(--good)]',
     bg: 'bg-[var(--good-soft)]',
     border: 'border-[var(--good)]/25',
-    note: 'Nothing obviously wrong. That isn’t a guarantee, so stay careful with links and files.',
   },
 } as const;
 
@@ -69,7 +63,7 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
 export function VerdictCard({ report }: { report: Report }) {
   const v = isNotChecked(report) ? NOT_CHECKED : VERDICT[report.verdict];
   const label = verdictLabel(report);
-  const note = label === 'Low risk' ? 'Nothing typical of phishing. A few minor points are listed below; they are worth knowing, not alarming.' : 'note' in v ? v.note : report.notChecked;
+  const note = label === 'Low risk' ? 'Nothing typical of phishing. A few minor points are listed below; they are worth knowing, not alarming.' : plainSummary(report).headline;
   const from = report.email.from;
   return (
     <div className={`rounded-xl border ${v.border} ${v.bg} p-3`}>

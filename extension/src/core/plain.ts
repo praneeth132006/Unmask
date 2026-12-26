@@ -54,9 +54,9 @@ export function plainReason(f: Finding, report: Report): string | null {
   if (id === 'qr-code') return 'It asks you to scan a QR code, which hides where it leads.';
   if (id === 'html-form') return 'It asks you to type a password or details right inside the email.';
   if (id === 'credential-request') return 'It asks you to log in or confirm your account details.';
-  if (id === 'urgency') return 'It tries to rush or scare you into acting fast.';
+  if (id === 'urgency') return report.verdict === 'clear' ? 'It gives you a deadline.' : 'It tries to rush or scare you into acting fast.';
   if (id === 'bec-bank-change') return 'It says bank details have changed, a common way to steal payments.';
-  if (id === 'bec-gift-card') return 'It asks you to buy gift cards, which is always a scam.';
+  if (id === 'bec-gift-card') return 'It asks you to buy gift cards for someone. That is a common scam.';
   if (id === 'bec-payment' || id === 'bec-pattern') return 'It asks you to send money.';
   if (id.startsWith('attachment-') && (f.severity === 'high' || f.severity === 'critical')) return 'It has an attached file that could harm your computer.';
   if (id.startsWith('cert-') || id.startsWith('age-')) return f.severity === 'high' || f.severity === 'medium' ? 'It comes from, or links to, a website that was set up only days ago.' : null;
@@ -94,31 +94,74 @@ export function plainSummary(report: Report): PlainSummary {
   }
   const trusted = report.findings.some((f) => f.id === 'trusted-sender');
   const known = report.findings.some((f) => f.id === 'known-sender');
+  const noun = nounFor(report);
+  const say = (p: PlainSummary): PlainSummary => (noun === 'email' ? p : { headline: reword(p.headline, noun), reasons: p.reasons.map((r) => reword(r, noun)), action: reword(p.action, noun) });
 
   if (report.verdict === 'high') {
-    return {
+    return say({
       headline: 'This email looks like a scam.',
       reasons: reasons.length ? reasons : ['Several things about it are typical of scam emails.'],
-      action: 'Don’t click its links, don’t open its files and don’t reply. You can delete it or report it.',
-    };
+      action: actionFor(report),
+    });
   }
   if (report.verdict === 'suspicious') {
-    return {
+    return say({
       headline: 'Be careful with this email.',
       reasons: reasons.length ? reasons : ['Some things about it are unusual.'],
-      action: 'Before you click anything or send money, check with the sender another way, such as a phone call or their official app.',
-    };
+      action: actionFor(report),
+    });
   }
   if (report.notChecked) {
-    return {
+    return say({
       headline: 'Unmask couldn’t check this email.',
       reasons: [report.notChecked],
       action: 'Not checked doesn’t mean safe. Don’t click, pay or reply until you have confirmed it with the sender another way.',
-    };
+    });
   }
-  return {
-    headline: trusted ? 'This email is from a sender on your trusted list.' : reasons.length ? 'Nothing serious found. Worth knowing:' : 'Nothing looks wrong with this email.',
+  // With no proof of the sender, "nothing looks wrong" would promise too much.
+  const unproven = noun === 'email' && report.auth.dmarc !== 'pass' && !trusted;
+  return say({
+    headline: trusted ? 'This email is from a sender on your trusted list.' : reasons.length ? 'Nothing serious found. Worth knowing:' : unproven || noun !== 'email' || report.unchecked?.length ? 'No red flags in what Unmask could check.' : 'Nothing looks wrong with this email.',
     reasons: reasons.length ? reasons : known ? ['You often get email from this sender.'] : [],
     action: 'That isn’t a guarantee. If it asks for money or a password out of the blue, double-check first.',
-  };
+  });
+}
+
+/** What was checked: an email, a pasted text message or a single link. */
+export function nounFor(report: Report): 'email' | 'message' | 'link' {
+  return report.kind ?? 'email';
+}
+
+/** The same sentence about a text message or link instead of an email. */
+export function reword(text: string, noun: 'email' | 'message' | 'link'): string {
+  if (noun === 'email') return text;
+  return text.replace(/\bemails?\b/gi, (w) => {
+    const out = w.endsWith('s') ? `${noun}s` : noun;
+    return w[0] === 'E' ? out[0]!.toUpperCase() + out.slice(1) : out;
+  }).replace(/\ban (message|link)/g, 'a $1');
+}
+
+/**
+ * What to do now, for the kind of trick this is. "Don't click its links" is no
+ * help when the danger is a phone number or a changed bank account.
+ */
+export function actionFor(report: Report): string {
+  const ids = report.findings.filter((f) => f.points > 0).map((f) => f.id);
+  const has = (re: RegExp) => ids.some((id) => re.test(id));
+  const high = report.verdict === 'high';
+  const end = high ? ' Then delete it or report it.' : '';
+  if (nounFor(report) === 'link') return high ? 'Don’t open it. If you need that website, type its address yourself.' : 'Don’t open it unless you expected it. If you need that website, type its address yourself.';
+  if (has(/^(?:payee-changed|bec-bank-change)$/)) return `Don’t pay the new account yet. Call them on a number you already had, not one from this email, and ask if the change is real.`;
+  if (has(/^bec-gift-card$/)) return `Don’t buy gift cards and don’t send any codes. Ask the person it claims to be, by phone or face to face.${end}`;
+  if (has(/^(?:callback-phishing|calendar-callback|rule-tech-support.*)$/)) return `Don’t call the number in it, and never let a caller onto your computer. If you’re worried about a charge, check your account in the company’s own app or website.${end}`;
+  if (has(/^platform-abuse$/)) return `Don’t call the number or follow the note in it. Sign in on the company’s own website to see whether the request is there.${end}`;
+  if (has(/^clickfix/)) return `Don’t copy or run anything it tells you to. No real check asks you to paste a command.${end}`;
+  if (has(/^(?:device-code-lure|oauth-consent-link)$/)) return `Don’t enter the code or approve the request. It would let someone else into your account.${end}`;
+  if (has(/^rule-code-request/)) return `Don’t send the code to anyone. Whoever has it can get into your account.${end}`;
+  if (report.attachments.some((a) => a.flags.some((f) => f.severity === 'high' || f.severity === 'critical'))) return `Don’t open the attached file. Don’t click its links or reply.${high ? end : ' Ask the sender about it another way first.'}`;
+  if (has(/^job-scam$/)) return `Don’t pay anything or send your ID or bank details. Look the job up on the company’s own website.${end}`;
+  if (has(/^(?:bec-|payee-|money-lure$|rule-(?:safe-account|family-new-number|cheque-overpayment|digital-arrest|debt-threat|rental-deposit|advance-fee|pay-to-receive|prize|guaranteed-return|order-on-credit|domain-renewal|scholarship))/)) return `Don’t send money, bank details or gift cards. Check first with someone you trust, or call the real person or company on a number you already had.${end}`;
+  if (has(/^(?:credential-request|html-form|account-threat|link-lookalike|link-brand-in-domain|protected-link-lookalike|parcel-fee-lure|qr-code|calendar-lure)$/)) return `Don’t use its links${ids.includes('qr-code') ? ' or QR code' : ''}. If you want to check your account, type the company’s address yourself or open its app.${end}`;
+  if (high) return 'Don’t click its links, don’t open its files and don’t reply. You can delete it or report it.';
+  return 'Before you click anything or send money, check with the sender another way, such as a phone call or their official app.';
 }

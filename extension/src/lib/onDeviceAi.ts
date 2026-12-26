@@ -11,6 +11,7 @@
  * its own can never make an email "High risk".
  * Docs: https://developer.chrome.com/docs/ai/prompt-api
  */
+import { verdictLabel } from '../core/facts';
 import type { Finding, Report } from '../core/types';
 
 export const ASKS = ['pay-money', 'change-bank-details', 'buy-gift-cards', 'sign-in', 'share-code-or-password', 'share-personal-details', 'call-a-number', 'install-or-run-something', 'open-attachment', 'reply-with-information', 'nothing'] as const;
@@ -75,7 +76,7 @@ const LANG_NAME: Record<string, string> = { en: 'English', es: 'Spanish', de: 'G
 export function buildPrompt(report: Report, lang: string): string {
   const from = report.email.from;
   const flags = report.findings.filter((f) => f.points > 0).slice(0, 6).map((f) => `- ${f.title}`).join('\n') || '- none';
-  const verdict = { high: 'High risk', suspicious: 'Suspicious', clear: 'No red flags found' }[report.verdict];
+  const verdict = verdictLabel(report);
   return [
     'You help an ordinary person decide whether an email is a scam. Read the email below and answer in JSON.',
     '"asks": what the email wants the reader to do, from the allowed list ("nothing" if it only informs).',

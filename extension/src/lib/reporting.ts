@@ -6,6 +6,7 @@
  */
 import type { LinkInfo, Report } from '../core/types';
 import { SEVERITY_RANK } from '../core/score';
+import { isNotChecked, verdictLabel } from '../core/facts';
 import { hypotheses, limitations } from '../core/assessment';
 import { phoneNumbers } from '../analyzers/techniques';
 import { entryHop } from '../analyzers/received';
@@ -35,8 +36,6 @@ export function suspiciousUrls(report: Report, max = 10): string[] {
     .map((l) => l.resolved);
   return [...new Set(urls)].slice(0, max);
 }
-
-const VERDICT_TEXT = { high: 'High risk', suspicious: 'Suspicious', clear: 'No red flags found' } as const;
 
 export interface Indicators {
   senderAddress: string | null;
@@ -107,7 +106,7 @@ export function analystReport(report: Report, version: string, now = new Date())
   out.push(`# Phishing analysis: ${email.subject || '(no subject)'}`, `Generated ${now.toISOString()} by ${TOOL} ${version}. All checks ran on the analyst's computer unless noted.`);
 
   section('Verdict');
-  out.push(`${VERDICT_TEXT[report.verdict]}, risk score ${report.score}/100.`);
+  out.push(isNotChecked(report) ? `Not checked: ${report.notChecked}` : `${verdictLabel(report)}, risk score ${report.score}/100.`);
   for (const h of kinds) out.push(`- ${h.label} (${h.confidence} confidence): ${h.meaning}`);
 
   section('Message');
@@ -136,6 +135,12 @@ export function analystReport(report: Report, version: string, now = new Date())
   section(`Findings (${report.findings.filter((f) => f.points > 0).length} red flags)`);
   for (const f of report.findings) out.push(`- [${f.severity.toUpperCase()}${f.points ? ` ${f.points > 0 ? '+' : ''}${f.points}` : ''}] ${f.title}${f.detail ? `\n  ${f.detail}` : ''}`);
 
+  for (const a of report.attachedEmails ?? []) {
+    section(`Attached email: ${a.filename}`);
+    out.push(`${verdictLabel(a.report)}, risk score ${a.report.score}/100. From: ${a.report.email.from?.address ?? 'unknown'}. Subject: ${a.report.email.subject || '(none)'}`);
+    for (const f of a.report.findings.filter((x) => x.points > 0)) out.push(`- [${f.severity.toUpperCase()} +${f.points}] ${f.title}`);
+  }
+
   const iocs = indicatorText(report);
   if (iocs) {
     section('Indicators (defanged)');
@@ -152,6 +157,8 @@ export function analystReport(report: Report, version: string, now = new Date())
     out.push('- Do not click, reply or open files. Report it and delete it.', '- Search other mailboxes for the sender, Reply-To, URLs and hashes above, and block them.', '- If anyone clicked or replied: reset their password, revoke sessions and app consents, and check their mailbox rules.');
   } else if (report.verdict === 'suspicious') {
     out.push('- Confirm with the sender through a known channel (phone, official app) before acting.', '- Run a sandbox scan of the links and a VirusTotal check of the files.');
+  } else if (isNotChecked(report)) {
+    out.push('- This message could not be read, so nothing here says it is safe. Get the original message source and check it again.');
   } else {
     out.push('- No action needed from these checks. Still verify unexpected payment or password requests out of band.');
   }
@@ -164,7 +171,8 @@ export function buildJsonReport(report: Report, version: string, now = new Date(
     generator: TOOL,
     version,
     generatedAt: now.toISOString(),
-    verdict: report.verdict,
+    verdict: isNotChecked(report) ? 'not-checked' : report.verdict,
+    label: verdictLabel(report),
     score: report.score,
     email: {
       from: email.from,
@@ -180,6 +188,7 @@ export function buildJsonReport(report: Report, version: string, now = new Date(
     links: report.links.map((l) => ({ href: l.href, resolved: l.resolved, text: l.text, source: l.source, origin: l.origin, domain: l.domain, flags: l.flags.map((f) => f.label) })),
     attachments: report.attachments.map((a) => ({ filename: a.filename, mimeType: a.mimeType, size: a.size, sha256: a.sha256, flags: a.flags.map((f) => f.label), contents: a.contents, forensics: a.forensics })),
     qrCodes: report.qrCodes,
+    attachedEmails: (report.attachedEmails ?? []).map((a) => ({ filename: a.filename, verdict: a.report.verdict, score: a.report.score, from: a.report.email.from, subject: a.report.email.subject, findings: a.report.findings.filter((f) => f.points > 0).map(({ id, severity, points, title }) => ({ id, severity, points, title })) })),
     assessment: hypotheses(report).map(({ kind, label, confidence, evidence }) => ({ kind, label, confidence, evidence })),
     notChecked: limitations(report),
     forensics: report.forensics,
@@ -194,7 +203,7 @@ export function reportSummary(report: Report): string {
   const lines = [
     `Reported with ${TOOL}`,
     '',
-    `Verdict: ${VERDICT_TEXT[report.verdict]} (${report.score}/100)`,
+    `Verdict: ${verdictLabel(report)} (${report.score}/100)`,
     `From: ${email.from?.address ?? 'unknown'}${email.from?.name ? ` ("${email.from.name}")` : ''}`,
     `Subject: ${email.subject}`,
     `Date: ${email.date ?? 'unknown'}`,

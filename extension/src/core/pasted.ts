@@ -32,7 +32,7 @@ export function pastedKind(text: string): PastedKind {
 
 /** The text as a raw email ready for `analyzeRawEmail`. */
 export function pastedToRaw(text: string): string {
-  if (looksLikeEmail(text)) return text;
+  if (looksLikeEmail(text)) return text.replace(/^\s+/, '');
   const body = linkify(text).replace(/\r\n/g, '\n');
   return [
     'From: "Pasted message" <unknown@pasted.invalid>',

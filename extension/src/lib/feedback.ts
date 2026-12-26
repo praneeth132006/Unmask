@@ -6,6 +6,7 @@
  * Finding titles are left out: they can contain addresses and names.
  */
 import type { Report } from '../core/types';
+import { verdictLabel } from '../core/facts';
 
 export const ISSUE_URL = 'https://github.com/praneeth132006/Unmask/issues/new';
 
@@ -16,8 +17,6 @@ export interface FeedbackOptions {
   includeDomain: boolean;
   version: string;
 }
-
-const VERDICT: Record<Report['verdict'], string> = { high: 'High risk', suspicious: 'Suspicious', clear: 'No red flags found' };
 
 /** Default guess: a warned email the user disagrees with is a false alarm, a clear one a miss. */
 export function likelyMistake(report: Report): Mistake {
@@ -37,7 +36,7 @@ export function checkName(id: string): string {
 export function feedbackText(report: Report, opts: FeedbackOptions): { title: string; score: string; why: string } {
   const fired = report.findings.filter((f) => f.points !== 0).map((f) => `${checkName(f.id)} (${f.points > 0 ? '+' : ''}${f.points})`);
   const domain = opts.includeDomain && report.email.from?.domain ? report.email.from.domain : null;
-  const title = `${opts.mistake === 'missed' ? 'Missed phishing' : 'False alarm'}: ${VERDICT[report.verdict]} (${report.score})${domain ? ` from ${domain}` : ''}`;
+  const title = `${opts.mistake === 'missed' ? 'Missed phishing' : 'False alarm'}: ${verdictLabel(report)} (${report.score})${domain ? ` from ${domain}` : ''}`;
   const why = [
     `Checks that fired: ${fired.length ? [...new Set(fired)].join(', ') : 'none'}`,
     domain ? `Sender's domain: ${domain}` : 'Sender’s domain: not shared',
@@ -45,7 +44,7 @@ export function feedbackText(report: Report, opts: FeedbackOptions): { title: st
     '',
     opts.mistake === 'missed' ? 'Why I think this is phishing: ' : 'Why I think this email is legitimate: ',
   ].join('\n');
-  return { title, score: `${report.score}, ${VERDICT[report.verdict]}`, why };
+  return { title, score: `${report.score}, ${verdictLabel(report)}`, why };
 }
 
 /** A link to the "Wrong verdict" issue form, filled in with exactly the preview. */

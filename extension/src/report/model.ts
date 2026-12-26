@@ -6,6 +6,7 @@
  */
 import { hypotheses, limitations, type AttackKind } from '../core/assessment';
 import { plainSummary } from '../core/plain';
+import { isNotChecked, verdictLabel } from '../core/facts';
 import { SEVERITY_RANK } from '../core/score';
 import type { AttachmentInfo, Finding, LinkInfo, Report, Severity } from '../core/types';
 import { defang as defangUrl, defangText, indicators } from '../lib/reporting';
@@ -64,7 +65,8 @@ export interface CaseDoc {
 }
 
 const TOOL = 'Unmask (https://github.com/praneeth132006/Unmask)';
-const VERDICT = { high: { label: 'High risk', tone: 'bad' }, suspicious: { label: 'Suspicious', tone: 'warn' }, clear: { label: 'No red flags found', tone: 'good' } } as const;
+const TONE = { high: 'bad', suspicious: 'warn', clear: 'good' } as const;
+const verdictOf = (r: Report): { label: string; tone: Tone } => ({ label: verdictLabel(r), tone: isNotChecked(r) ? 'info' : TONE[r.verdict] });
 const SEV_TONE: Record<Severity, Tone | undefined> = { critical: 'bad', high: 'bad', medium: 'warn', low: 'warn', info: 'info', good: 'good' };
 const cap = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const utc = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—');
@@ -199,16 +201,17 @@ const BUSINESS_RISK: Record<AttackKind, { risk: string; impact: string; level: '
 };
 
 function confidenceText(report: Report): string {
+  if (isNotChecked(report)) return `None. ${report.notChecked} Nothing in this report says the email is safe.`;
   if (report.verdict === 'high') return 'High. Several independent signals agree, so this conclusion is strong.';
   if (report.verdict === 'suspicious') return 'Medium. The signs are concerning but not conclusive, so the sender should be checked another way.';
-  return 'Moderate. No red flags were found, but no check can prove an email is safe.';
+  return 'Moderate. Nothing serious was found, but no check can prove an email is safe.';
 }
 
 function executiveSections(report: Report, now: Date): Section[] {
   const { email } = report;
   const plain = plainSummary(report);
   const kinds = hypotheses(report);
-  const verdict = VERDICT[report.verdict];
+  const verdict = verdictOf(report);
   const files = docs(report);
   const from = email.from ? `${email.from.name ? `“${email.from.name}” ` : ''}<${defangText(email.from.address)}>` : 'missing';
   const risky = report.links.filter((l) => SEVERITY_RANK[worstFlag(l)] >= SEVERITY_RANK.high).length;
@@ -268,7 +271,7 @@ function executiveSections(report: Report, now: Date): Section[] {
     part: 'executive',
     blocks: [
       { t: 'h3', text: 'Everyone' },
-      { t: 'ul', items: report.verdict === 'clear' ? ['No action is required from these checks.', 'Stay cautious with unexpected requests for money, passwords or urgent action: confirm them by phone or in person.'] : ['Do not click links, open attachments, scan QR codes or reply to this email.', 'Do not forward it to colleagues. Report it using the steps below, then delete it.', 'If you are unsure whether it is genuine, contact the supposed sender using a phone number or website you already know, never the details in the email.'] },
+      { t: 'ul', items: isNotChecked(report) ? ['This email could not be read, so treat it as unknown.', 'Don’t click, pay or reply until the sender has confirmed it another way.'] : report.verdict === 'clear' ? ['No action is required from these checks.', 'Stay cautious with unexpected requests for money, passwords or urgent action: confirm them by phone or in person.'] : ['Do not click links, open attachments, scan QR codes or reply to this email.', 'Do not forward it to colleagues. Report it using the steps below, then delete it.', 'If you are unsure whether it is genuine, contact the supposed sender using a phone number or website you already know, never the details in the email.'] },
       ...(report.verdict !== 'clear'
         ? [
             { t: 'h3' as const, text: 'If someone already clicked, opened a file, replied or typed a password' },
@@ -367,7 +370,7 @@ function caseRows(report: Report, meta: ReportMeta, evidence: Evidence, now: Dat
 
 function technicalSections(report: Report, meta: ReportMeta, evidence: Evidence, now: Date, version: string): Section[] {
   const { email, auth, forensics } = report;
-  const verdict = VERDICT[report.verdict];
+  const verdict = verdictOf(report);
   const kinds = hypotheses(report);
   const files = docs(report);
   const sections: Section[] = [];
@@ -426,6 +429,15 @@ function technicalSections(report: Report, meta: ReportMeta, evidence: Evidence,
     ...(report.trackers.pixels.length ? [{ t: 'table' as const, head: ['#', 'Tracker', 'Host', 'Size', 'Position'], rows: report.trackers.pixels.map((p) => [String(p.n), p.service ?? 'unknown', defangText(p.host), p.size ?? '—', `${p.positionPct}% through the text, image ${p.imageIndex} of ${p.imageCount}`]), widths: [5, 22, 30, 10, 33] }] : []),
     ...tableOfFindings(findingsOf(report, 'content', 'privacy')),
   ]);
+
+  /* emails inside the email: the usual way colleagues report phishing */
+  for (const [i, a] of (report.attachedEmails ?? []).entries()) {
+    S(`attached-${i + 1}`, `Attached email: ${a.filename}`, [
+      { t: 'callout', tone: verdictOf(a.report).tone, title: `${verdictLabel(a.report)}: risk score ${a.report.score}/100`, text: plainSummary(a.report).headline },
+      { t: 'kv', rows: [['Subject', a.report.email.subject || '—'], ['From', a.report.email.from ? defangText(a.report.email.from.address) : 'missing'], ['Message-ID', a.report.email.messageId ?? '—']] },
+      ...tableOfFindings(a.report.findings.filter((f) => f.points > 0)),
+    ]);
+  }
 
   /* links */
   const linkRows = report.links.filter((l) => l.source !== 'attachment').concat(report.links.filter((l) => l.source === 'attachment'));
@@ -531,7 +543,7 @@ export function buildCaseReport(report: Report, opts: { version: string; now?: D
   const meta = opts.meta ?? {};
   const audience = opts.audience ?? 'both';
   const evidence = opts.evidence ?? {};
-  const verdict = VERDICT[report.verdict];
+  const verdict = verdictOf(report);
   const sections: Section[] = [];
   if (audience !== 'technical') sections.push(...executiveSections(report, now));
   if (audience !== 'executive') sections.push(...technicalSections(report, meta, evidence, now, opts.version));
