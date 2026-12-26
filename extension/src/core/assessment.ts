@@ -59,6 +59,12 @@ export function hypotheses(report: Report): Hypothesis[] {
     if (weight < 1) continue;
     out.push({ kind: k.kind, label: k.label, meaning: k.meaning, confidence: weight >= 3 ? 'high' : weight >= 2 ? 'medium' : 'low', evidence: ev.map((f) => f.id) });
   }
+  // A verified sender you know asking to be paid somewhere new: most likely somebody else is inside their mailbox.
+  const changed = findings.find((f) => f.id === 'payee-changed');
+  if (changed && report.auth.dmarc === 'pass' && !out.some((h) => h.kind === 'account-takeover')) {
+    const k = KINDS.find((x) => x.kind === 'account-takeover')!;
+    out.push({ kind: k.kind, label: k.label, meaning: k.meaning, confidence: 'medium', evidence: [changed.id] });
+  }
   const rank = { high: 3, medium: 2, low: 1 };
   return out.sort((a, b) => rank[b.confidence] - rank[a.confidence] || b.evidence.length - a.evidence.length);
 }

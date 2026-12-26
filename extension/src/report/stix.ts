@@ -70,20 +70,24 @@ export async function buildStixBundle(report: Report, doc: CaseDoc, now = new Da
   const identityId = `identity--${await uuid5('Unmask')}`;
   const marking = TLP_MARKING[doc.tlp];
   const confidence = report.verdict === 'high' ? 85 : report.verdict === 'suspicious' ? 55 : 15;
-  const common = { spec_version: '2.1', created: ts, modified: ts, created_by_ref: identityId, object_marking_refs: [marking] };
+  // Same email, same objects: created stays the email's own time, so exporting again makes a newer version, not a clash.
+  const sent = Date.parse(report.email.date ?? '');
+  const born = Number.isNaN(sent) || sent > now.getTime() ? ts : new Date(sent).toISOString();
+  const common = { spec_version: '2.1', created: born, modified: ts, created_by_ref: identityId, object_marking_refs: [marking] };
   const objects: Record<string, unknown>[] = [
-    { type: 'identity', spec_version: '2.1', id: identityId, created: ts, modified: ts, name: 'Unmask', identity_class: 'system', description: 'Unmask phishing email inspector (https://github.com/praneeth132006/Unmask). Analysis ran locally in the analyst’s browser.' },
+    { type: 'identity', spec_version: '2.1', id: identityId, created: '2026-01-01T00:00:00.000Z', modified: '2026-01-01T00:00:00.000Z', name: 'Unmask', identity_class: 'system', description: 'Unmask phishing email inspector (https://github.com/praneeth132006/Unmask). Analysis ran locally in the analyst’s browser.' },
   ];
   const refs: string[] = [];
 
   if (report.verdict !== 'clear') {
     for (const ioc of collectIocs(report)) {
+      if (ioc.role !== 'malicious') continue;
       const pattern = stixPattern(ioc);
       if (!pattern) continue;
       const id = `indicator--${await uuid5(`${ioc.type}:${ioc.value}`)}`;
       if (refs.includes(id)) continue;
       refs.push(id);
-      objects.push({ type: 'indicator', ...common, id, name: `${NAME[ioc.type] ?? ioc.type}: ${ioc.value.slice(0, 80)}`, description: `Seen in a ${report.verdict === 'high' ? 'high-risk' : 'suspicious'} email titled “${report.email.subject.slice(0, 120)}”.`, indicator_types: ['malicious-activity'], pattern, pattern_type: 'stix', valid_from: ts, confidence, labels: ['phishing'] });
+      objects.push({ type: 'indicator', ...common, id, name: `${NAME[ioc.type] ?? ioc.type}: ${ioc.value.slice(0, 80)}`, description: `Seen in a ${report.verdict === 'high' ? 'high-risk' : 'suspicious'} email titled “${report.email.subject.slice(0, 120)}”.`, indicator_types: ['malicious-activity'], pattern, pattern_type: 'stix', valid_from: born, confidence, labels: ['phishing'] });
     }
   }
 
@@ -99,15 +103,36 @@ export async function buildStixBundle(report: Report, doc: CaseDoc, now = new Da
     externalRefs.push(ref);
   }
 
+  // What each indicator points to.
+  const patterns = refs.filter((r) => r.startsWith('attack-pattern--'));
+  for (const source of refs.filter((r) => r.startsWith('indicator--'))) {
+    for (const target of patterns.slice(0, 5)) {
+      const id = `relationship--${await uuid5(`${source}:indicates:${target}`)}`;
+      objects.push({ type: 'relationship', ...common, id, relationship_type: 'indicates', source_ref: source, target_ref: target });
+      refs.push(id);
+    }
+  }
+
   // The email itself as an observed object.
   const fromAddr = report.email.from?.address;
   if (fromAddr) {
     const addrId = `email-addr--${await uuid5(JSON.stringify({ value: fromAddr }))}`;
-    const msgId = `email-message--${crypto.randomUUID()}`;
+    const msgId = `email-message--${await uuid5(JSON.stringify({ from_ref: addrId, subject: report.email.subject, message_id: report.email.messageId ?? '' }))}`;
     objects.push({ type: 'email-addr', spec_version: '2.1', id: addrId, value: fromAddr, ...(report.email.from?.name ? { display_name: report.email.from.name } : {}) });
-    objects.push({ type: 'email-message', spec_version: '2.1', id: msgId, is_multipart: false, ...(report.email.date && !Number.isNaN(Date.parse(report.email.date)) ? { date: new Date(report.email.date).toISOString() } : {}), from_ref: addrId, subject: report.email.subject, ...(report.email.messageId ? { message_id: report.email.messageId } : {}) });
+    objects.push({ type: 'email-message', spec_version: '2.1', id: msgId, is_multipart: /^multipart\//i.test(report.email.headers.find((h) => h.key === 'content-type')?.value ?? ''), ...(report.email.date && !Number.isNaN(Date.parse(report.email.date)) ? { date: new Date(report.email.date).toISOString() } : {}), from_ref: addrId, subject: report.email.subject, ...(report.email.messageId ? { message_id: report.email.messageId } : {}) });
     const obsId = `observed-data--${await uuid5(`observed:${report.email.messageId ?? report.email.subject}:${fromAddr}`)}`;
-    objects.push({ type: 'observed-data', ...common, id: obsId, first_observed: ts, last_observed: ts, number_observed: 1, object_refs: [msgId, addrId] });
+    const seen: string[] = [];
+    for (const u of collectIocs(report).filter((i) => i.type === 'url').slice(0, 50)) {
+      const id = `url--${await uuid5(JSON.stringify({ value: u.value }))}`;
+      if (!seen.includes(id)) objects.push({ type: 'url', spec_version: '2.1', id, value: u.value });
+      seen.push(id);
+    }
+    for (const a of report.attachments.filter((x) => !x.inline && x.sha256)) {
+      const id = `file--${await uuid5(JSON.stringify({ hashes: { 'SHA-256': a.sha256 }, name: a.filename }))}`;
+      if (!seen.includes(id)) objects.push({ type: 'file', spec_version: '2.1', id, hashes: { 'SHA-256': a.sha256 }, name: a.filename, size: a.size });
+      seen.push(id);
+    }
+    objects.push({ type: 'observed-data', ...common, id: obsId, first_observed: born, last_observed: born, number_observed: 1, object_refs: [msgId, addrId, ...new Set(seen)] });
     refs.push(obsId);
   }
 

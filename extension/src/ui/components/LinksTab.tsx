@@ -33,6 +33,8 @@ export interface LinkTabProps {
   settings: Settings;
   onSettingsChange: (s: Settings) => void;
   onFindings: (f: Finding[]) => void;
+  /** Where a link led, so reports and exports include the final page. */
+  onTraced?: (from: string, urls: string[]) => void;
   /** Index of the link to scroll to and flash, set when the user clicks a finding. */
   focusIndex?: number | null;
   onHoverLink?: (link: LinkInfo | null) => void;
@@ -44,6 +46,7 @@ function LinkCard({
   settings,
   onSettingsChange,
   onFindings,
+  onTraced,
   focused,
   onHover,
 }: {
@@ -52,6 +55,8 @@ function LinkCard({
   settings: Settings;
   onSettingsChange: (s: Settings) => void;
   onFindings: (f: Finding[]) => void;
+  /** Where a link led, so reports and exports include the final page. */
+  onTraced?: (from: string, urls: string[]) => void;
   focused: boolean;
   onHover?: (link: LinkInfo | null) => void;
 }) {
@@ -105,6 +110,7 @@ function LinkCard({
     try {
       const value = s.traceMode === 'server' ? await traceRedirects(s.backendUrl, target) : await traceBuiltinFromPanel(target);
       set({ trace: { status: 'done', value } });
+      onTraced?.(link.resolved, [...new Set([...value.hops.map((h) => h.url), value.finalUrl])].filter((u) => u && u !== target));
       report(landingFindings(index, value.landing));
     } catch (e) {
       set({ trace: { status: 'error', error: errMsg(e) } });
@@ -139,6 +145,7 @@ function LinkCard({
       try {
         const value = await scanUrl(s.urlscanApiKey, target, (message) => set({ urlscan: { status: 'loading', message } }));
         set({ urlscan: { status: 'done', value } });
+        if (value.finalUrl && value.finalUrl !== target) onTraced?.(link.resolved, [value.finalUrl]);
         report(urlscanFindings(`urlscan-${index}`, value));
       } catch (e) {
         if (e instanceof UrlscanPending) setUrlscanPending(e.reportUrl);
@@ -387,7 +394,7 @@ function LinkCard({
   );
 }
 
-export function LinksTab({ report, settings, onSettingsChange, onFindings, focusIndex, onHoverLink }: LinkTabProps) {
+export function LinksTab({ report, settings, onSettingsChange, onFindings, onTraced, focusIndex, onHoverLink }: LinkTabProps) {
   const [showAll, setShowAll] = useState(false);
   const flagged = report.links.filter((l) => l.flags.length);
   const clean = report.links.filter((l) => !l.flags.length);
@@ -411,6 +418,7 @@ export function LinksTab({ report, settings, onSettingsChange, onFindings, focus
             settings={settings}
             onSettingsChange={onSettingsChange}
             onFindings={onFindings}
+            onTraced={onTraced}
             focused={focusIndex === index}
             onHover={onHoverLink}
           />

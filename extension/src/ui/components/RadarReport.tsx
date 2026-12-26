@@ -1,8 +1,9 @@
 import { browser } from 'wxt/browser';
 import { useEffect, useState } from 'react';
 import { claimedBrand } from '../../core/plain';
+import { hypotheses } from '../../core/assessment';
 import type { Report } from '../../core/types';
-import { radarIndicators, type RadarIndicator } from '../../analyzers/radar';
+import { radarShareable, type RadarIndicator } from '../../analyzers/radar';
 import { Button } from './ui';
 import { Icon } from './Icon';
 
@@ -12,13 +13,13 @@ const REPO = 'https://github.com/praneeth132006/Unmask';
 export function radarIssueUrl(indicators: RadarIndicator[], brand: string | null, version: string): string {
   const payload = JSON.stringify({ v: 1, h: indicators.map((i) => i.hash), ...(brand ? { brand } : {}) });
   const body = [
-    'Scam radar report from Unmask. This issue holds only fingerprints of the scam: no addresses, subject or text. Someone who already suspects a particular website can check whether its fingerprint is here.',
+    'Scam radar report from Unmask. This issue holds only fingerprints of the scam: no addresses, subject or text. Someone determined could work out which website or sender domain a fingerprint stands for.',
     '',
     '```radar',
     payload,
     '```',
     '',
-    `Unmask ${version}. Once two different people report the same fingerprint, every Unmask user gets a warning on emails that match it.`,
+    `Unmask ${version}. A maintainer looks at each report before it reaches other Unmask users.`,
   ].join('\n');
   const q = new URLSearchParams({ title: `[radar] ${brand ? `${brand} scam` : 'Scam'} fingerprints`, body });
   return `${REPO}/issues/new?${q.toString()}`;
@@ -32,10 +33,11 @@ export function RadarReport({ report }: { report: Report }) {
   useEffect(() => {
     if (report.verdict === 'clear') return;
     let live = true;
-    void radarIndicators(report).then((i) => live && setIndicators(i)).catch(() => live && setIndicators([]));
+    void radarShareable(report).then((i) => live && setIndicators(i)).catch(() => live && setIndicators([]));
     return () => { live = false; };
   }, [report]);
-  if (report.verdict === 'clear' || !indicators?.length) return null;
+  // A hacked mailbox belongs to a victim, who must not end up on a public list.
+  if (report.verdict === 'clear' || !indicators?.length || hypotheses(report).some((h) => h.kind === 'account-takeover')) return null;
   const brand = claimedBrand(report);
   const version = (() => { try { return browser.runtime.getManifest().version; } catch { return ''; } })();
   return (
@@ -47,16 +49,16 @@ export function RadarReport({ report }: { report: Report }) {
         </Button>
       </div>
       <p className="mt-1.5 text-[var(--text-2)]">
-        Shares {indicators.length} fingerprint{indicators.length === 1 ? '' : 's'}, never the email. When two people report the same scam, everyone’s Unmask warns about it. Public, under your GitHub name.
+        Shares {indicators.length} fingerprint{indicators.length === 1 ? '' : 's'}, never the email. Once a maintainer has checked it, everyone’s Unmask warns about this scam. Public, under your GitHub name.
       </p>
       <details className="mt-1.5 text-[var(--text-3)]">
         <summary className="cursor-pointer">What is shared</summary>
         <ul className="mt-1 space-y-0.5">
           {indicators.map((i) => (
-            <li key={i.hash}><code className="text-[10px]">{i.hash}</code> <span>from {i.label} (only the code is shared)</span></li>
+            <li key={i.hash}><code className="text-[10px]">{i.hash}</code> <span>from {i.label} (shared as this code)</span></li>
           ))}
         </ul>
-        <p className="mt-1">It opens a public GitHub issue with only these codes{brand ? ` and the brand name “${brand}”` : ''}. GitHub receives them as soon as the page opens; they become public when you press Submit, with your GitHub name as the reporter. The codes don’t show the website’s name, but someone who already suspects a website can test for it. If this scam was aimed only at you or your workplace, tell your IT team instead.</p>
+        <p className="mt-1">It opens a public GitHub issue with only these codes{brand ? ` and the brand name “${brand}”` : ''}. GitHub receives them as soon as the page opens; they become public when you press Submit, with your GitHub name as the reporter. The codes don’t show the names above, but someone determined could work out which website or sender domain a code stands for. They can’t work out who you are, or what the email said. If this scam was aimed only at you or your workplace, tell your IT team instead.</p>
       </details>
       {sent && <p className="mt-1.5 text-[var(--good)]" role="status">Opened on GitHub. Press Submit there to send it.</p>}
     </div>

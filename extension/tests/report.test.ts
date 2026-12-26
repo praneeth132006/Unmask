@@ -93,7 +93,7 @@ describe('investigation report model', () => {
 
   it('exports exact, never defanged, indicator values', async () => {
     const iocs = collectIocs(await phishWithFiles());
-    expect(iocs).toEqual(expect.arrayContaining([{ type: 'sender', value: 'billing@paypa1-support.xyz' }, { type: 'url', value: 'https://paypa1-secure.top/login' }]));
+    expect(iocs).toEqual(expect.arrayContaining([{ type: 'sender', value: 'billing@paypa1-support.xyz', role: 'malicious' }, { type: 'url', value: 'https://paypa1-secure.top/login', role: 'malicious' }]));
   });
 });
 
@@ -184,7 +184,7 @@ describe('formats', () => {
   });
 
   it('escapes quotes and backslashes in STIX patterns', () => {
-    expect(stixPattern({ type: 'url', value: "https://a.example/it's\\x" })).toBe("[url:value = 'https://a.example/it\\'s\\\\x']");
+    expect(stixPattern({ type: 'url', role: 'malicious', value: "https://a.example/it's\\x" })).toBe("[url:value = 'https://a.example/it\\'s\\\\x']");
   });
 
   it('builds each format through one entry point', async () => {

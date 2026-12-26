@@ -8,6 +8,11 @@ import { hypotheses, limitations, type AttackKind } from '../core/assessment';
 import { plainSummary } from '../core/plain';
 import { isNotChecked, verdictLabel } from '../core/facts';
 import { SEVERITY_RANK } from '../core/score';
+import { isNamespaceHost, ROLE_LABEL, rolesFor, type IocRole } from './roles';
+import { paymentText } from '../analyzers/bec';
+import { payeeNumbers } from '../analyzers/payee';
+import { COUNTRY_HELP } from '../data/reporting';
+import { FREE_MAIL_DOMAINS } from '../analyzers/brands';
 import type { AttachmentInfo, Finding, LinkInfo, Report, Severity } from '../core/types';
 import { defang as defangUrl, defangText, indicators } from '../lib/reporting';
 import type { Anomaly, FileForensics } from '../forensics/types';
@@ -137,40 +142,68 @@ export interface Ioc {
   type: IocType;
   /** The exact value, never defanged. */
   value: string;
+  /** Whose it is. Only 'malicious' may be blocked or exported as an indicator. */
+  role: IocRole;
 }
 
-/** Every indicator worth blocking or hunting for, with exact values. */
+/**
+ * Every address, link and file worth looking at, with exact values and the part each one plays. The recipient and the
+ * format names inside files are left out.
+ */
 export function collectIocs(report: Report, limit = 100): Ioc[] {
   const ind = indicators(report, limit);
+  const roles = rolesFor(report);
   const files = report.attachments.filter((a) => !a.inline);
-  const fileIocs = files.flatMap((a) => (a.forensics ? [a.forensics.iocs, ...a.forensics.children.map((c) => c.forensics.iocs)] : []));
   const out: Ioc[] = [];
   const seen = new Set<string>();
-  const push = (type: IocType, vals: (string | null | undefined)[]) => {
+  const push = (type: IocType, vals: (string | null | undefined)[], role: (v: string) => IocRole) => {
     for (const v of vals.slice(0, limit)) {
       if (!v || seen.has(`${type}\u0000${v}`)) continue;
       seen.add(`${type}\u0000${v}`);
-      out.push({ type, value: v });
+      out.push({ type, value: v, role: role(v) });
     }
   };
-  push('sender', [ind.senderAddress]);
-  push('reply-to', ind.replyTo);
-  push('return-path', [ind.returnPath]);
-  push('origin-ip', [ind.originIp]);
-  push('dkim-domain', ind.dkimDomains);
-  push('url', ind.urls);
-  push('domain', [...ind.domains, ...fileIocs.flatMap((i) => i.domains)]);
-  push('file-ip', fileIocs.flatMap((i) => i.ips));
-  push('file-email', fileIocs.flatMap((i) => i.emails));
-  push('file-url', files.flatMap((a) => a.forensics?.links.map((l) => l.url) ?? []));
-  push('program', fileIocs.flatMap((i) => i.executables));
-  push('command', fileIocs.flatMap((i) => i.commands));
-  push('filename', files.map((a) => a.filename));
-  push('sha256', files.flatMap((a) => [a.sha256, ...(a.forensics?.children.map((c) => c.forensics.hashes.sha256) ?? [])]));
-  push('sha1', files.map((a) => a.forensics?.hashes.sha1));
-  push('md5', files.map((a) => a.forensics?.hashes.md5));
-  push('phone', ind.phones);
+  const always = (r: IocRole) => () => r;
+  const notMine = (a: string | null) => (a && !roles.recipient(a) ? a : null);
+  push('sender', [notMine(ind.senderAddress)], roles.address);
+  push('reply-to', ind.replyTo.map(notMine), roles.address);
+  push('return-path', [notMine(ind.returnPath)], roles.address);
+  push('origin-ip', [ind.originIp], always('seen'));
+  push('dkim-domain', ind.dkimDomains, roles.host);
+  push('url', ind.urls, roles.url);
+  push('url', (report.traced ?? []).flatMap((t) => t.urls), roles.url);
+  push('domain', ind.domains, roles.host);
+  for (const a of files) {
+    const bad: IocRole = report.verdict !== 'clear' && a.flags.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high) ? 'malicious' : 'seen';
+    const parts = a.forensics ? [a.forensics, ...a.forensics.children.map((c) => c.forensics)] : [];
+    // A harmless name in a harmful file is still harmless: brands and shared hosts keep their own role.
+    const inFile = (role: IocRole): IocRole => (role === 'shared' ? 'shared' : role === 'malicious' ? 'malicious' : 'seen');
+    push('domain', parts.flatMap((p) => p.iocs.domains).filter((d) => !isNamespaceHost(d)), (d) => inFile(roles.host(d)));
+    push('file-ip', parts.flatMap((p) => p.iocs.ips), always('seen'));
+    push('file-email', parts.flatMap((p) => p.iocs.emails).map(notMine), (e) => inFile(roles.address(e)));
+    push('file-url', (a.forensics?.links ?? []).map((l) => l.url).filter((u) => { try { return !isNamespaceHost(new URL(u).hostname); } catch { return true; } }), (u) => inFile(roles.url(u)));
+    push('program', parts.flatMap((p) => p.iocs.executables), always('seen'));
+    push('command', parts.flatMap((p) => p.iocs.commands), always(bad));
+    push('filename', [a.filename], always(bad));
+    push('sha256', [a.sha256, ...parts.slice(1).map((p) => p.hashes.sha256)], always(bad));
+    push('sha1', [a.forensics?.hashes.sha1], always(bad));
+    push('md5', [a.forensics?.hashes.md5], always(bad));
+  }
+  push('phone', ind.phones, always(report.verdict === 'clear' ? 'seen' : 'malicious'));
   return out;
+}
+
+/** What a bank or a colleague needs to act on a payment scam, exactly as written in the email. */
+export function paymentFacts(report: Report): [string, string][] {
+  const text = paymentText(report.email, report.previewText).slice(0, 60_000);
+  const all = (re: RegExp, n = 6) => [...new Set([...text.matchAll(re)].map((m) => (m[1] ?? m[0]).trim()))].slice(0, n);
+  const rows: [string, string][] = [
+    ['Account to be paid', payeeNumbers(text).join('; ')],
+    ['Amounts mentioned', all(/(?:(?:[$€£₹¥]|\b(?:USD|EUR|GBP|INR|AUD|CAD|Rs\.?)) ?\d[\d,. ]*\d|\b\d[\d,.]*\d ?(?:USD|EUR|GBP|INR|AUD|CAD)\b)/g).join('; ')],
+    ['Payee or account name', all(/\b(?:account name|beneficiary(?: name)?|payee|account holder)\s*[:\-]\s*([^\n\r|;]{2,60})/gi, 3).join('; ')],
+    ['Invoice or reference', all(/\b(?:invoice|reference|ref|order|po)\s*(?:no\.?|number|#|:)+\s*:?\s*([A-Z0-9][A-Z0-9/-]{2,24})/gi).join('; ')],
+  ];
+  return rows.filter(([, v]) => v);
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -256,6 +289,9 @@ function executiveSections(report: Report, now: Date): Section[] {
   const riskRows = [...new Set(kindsOf(report))].map((k) => BUSINESS_RISK[k]).map((r) => [r.risk, r.impact, r.level]);
   const tracking = report.trackers.pixels.length;
   if (tracking) riskRows.push(['Privacy', `The email contains ${tracking} hidden tracking pixel${tracking === 1 ? '' : 's'}. When the email is opened, the sender learns it was read and roughly where.`, 'Low']);
+  const payment = kindsOf(report).includes('payment-fraud');
+  const takeover = kindsOf(report).includes('account-takeover');
+  const facts = payment ? paymentFacts(report) : [];
   const impact: Section = {
     id: 'business-impact',
     title: 'Why it matters to the organisation',
@@ -270,14 +306,22 @@ function executiveSections(report: Report, now: Date): Section[] {
     title: 'What to do now',
     part: 'executive',
     blocks: [
+      ...(payment
+        ? [
+            { t: 'h3' as const, text: 'If money has been sent' },
+            { t: 'ul' as const, items: ['Call your bank now, on the number on your card or its website, and ask for a recall of the payment. The first hours matter most.', 'Give them the account details below, the amount and the time of the payment.', 'Report it to the police or your country’s cybercrime service, and keep the case number for the bank and your insurer.'] },
+            ...(facts.length ? [{ t: 'h3' as const, text: 'Payment details in the email, exactly as written' }, { t: 'kv' as const, rows: facts }] : []),
+          ]
+        : []),
+      ...(takeover ? [{ t: 'h3' as const, text: 'The sender’s real account may be hacked' }, { t: 'ul' as const, items: ['Phone them on a number you already had and tell them. Do not reply to the email: somebody else may be reading it.', 'Do not put their address or domain on a block list, and do not report them as a scammer.'] }] : []),
       { t: 'h3', text: 'Everyone' },
-      { t: 'ul', items: isNotChecked(report) ? ['This email could not be read, so treat it as unknown.', 'Don’t click, pay or reply until the sender has confirmed it another way.'] : report.verdict === 'clear' ? ['No action is required from these checks.', 'Stay cautious with unexpected requests for money, passwords or urgent action: confirm them by phone or in person.'] : ['Do not click links, open attachments, scan QR codes or reply to this email.', 'Do not forward it to colleagues. Report it using the steps below, then delete it.', 'If you are unsure whether it is genuine, contact the supposed sender using a phone number or website you already know, never the details in the email.'] },
+      { t: 'ul', items: isNotChecked(report) ? ['This email could not be read, so treat it as unknown.', 'Don’t click, pay or reply until the sender has confirmed it another way.'] : report.verdict === 'clear' ? ['No action is required from these checks.', 'Stay cautious with unexpected requests for money, passwords or urgent action: confirm them by phone or in person.'] : ['Do not click links, open attachments, scan QR codes or reply to this email.', payment ? 'Keep the email: the bank and the police will ask for it. Do not act on it, and do not forward it to colleagues.' : 'Do not forward it to colleagues. Report it using the steps below, then delete it.', 'If you are unsure whether it is genuine, contact the supposed sender using a phone number or website you already know, never the details in the email.'] },
       ...(report.verdict !== 'clear'
         ? [
             { t: 'h3' as const, text: 'If someone already clicked, opened a file, replied or typed a password' },
             { t: 'ul' as const, items: ['Tell the IT or security team immediately. Speed matters more than embarrassment.', 'Change the password for that account, and for any other account that uses the same password, from a different device.', 'If a file was opened, disconnect the computer from the network and wait for IT before using it again.', 'If money was sent or bank details were shared, call the bank at once and ask for the payment to be recalled.'] },
             { t: 'h3' as const, text: 'For the IT and security team' },
-            { t: 'ul' as const, items: ['Block the sender, the domains and the links listed in the technical part, and search every mailbox for the same email.', 'Remove copies from all mailboxes that received it.', 'For anyone who interacted with it: reset passwords, sign them out everywhere, review app approvals and check for new mailbox rules or forwarding.'] },
+            { t: 'ul' as const, items: ['Block what is marked “block” in the technical part, and nothing else on that list. Search every mailbox for the same email.', 'Remove copies from all mailboxes that received it.', 'For anyone who interacted with it: reset passwords, sign them out everywhere, review app approvals and check for new mailbox rules or forwarding.'] },
           ]
         : []),
       ...(kindsOf(report).includes('payment-fraud') || kindsOf(report).includes('callback')
@@ -291,7 +335,7 @@ function executiveSections(report: Report, now: Date): Section[] {
     title: 'Who to tell',
     part: 'executive',
     blocks: [
-      { t: 'ul', items: ['Your internal IT or security team (first, always).', 'Anti-Phishing Working Group (APWG): reportphishing@apwg.org', 'Netcraft: scam@netcraft.com, for takedown of the fake sites', 'Google Safe Browsing: https://safebrowsing.google.com/safebrowsing/report_phish/', 'United States: https://reportfraud.ftc.gov and https://www.ic3.gov', 'United Kingdom: report@phishing.gov.uk (NCSC)', 'India: https://cybercrime.gov.in and incident@cert-in.org.in (CERT-In)', 'Elsewhere: your national CERT or cybercrime reporting centre. Serious losses should also be reported to the police and the bank.'] },
+      { t: 'ul', items: ['Your internal IT or security team (first, always).', 'Anti-Phishing Working Group (APWG): reportphishing@apwg.org', 'Netcraft: scam@netcraft.com, for takedown of the fake sites', 'Google Safe Browsing: https://safebrowsing.google.com/safebrowsing/report_phish/', ...Object.values(COUNTRY_HELP).map((c) => `${c.name}: ${[...c.report, ...c.money].map((x) => ('email' in x && x.email) || ('url' in x && x.url)).filter((x, i, all) => x && all.indexOf(x) === i).join(', ')}`), 'Elsewhere: your national CERT or cybercrime reporting centre. Serious losses should also be reported to the police and the bank.'] },
       { t: 'p', small: true, text: 'Unmask never sends anything by itself. Every report above is something a person chooses to send.' },
     ],
   };
@@ -476,26 +520,39 @@ function technicalSections(report: Report, meta: ReportMeta, evidence: Evidence,
   const iocs = collectIocs(report);
   const LABEL: Record<IocType, string> = { sender: 'sender address', 'reply-to': 'reply-to', 'return-path': 'return-path', 'origin-ip': 'origin IP', 'dkim-domain': 'DKIM domain', url: 'URL', domain: 'domain', 'file-ip': 'IP address in files', 'file-email': 'email address in files', 'file-url': 'URL in files', program: 'program or script named', command: 'command', filename: 'file name', sha256: 'SHA-256', sha1: 'SHA-1', md5: 'MD5', phone: 'phone number' };
   const shown = (i: Ioc) => (i.type === 'url' || i.type === 'file-url' ? defangUrl(i.value) : ['sha256', 'sha1', 'md5', 'phone'].includes(i.type) ? i.value : i.type === 'command' ? cap(i.value, 160) : defangText(i.value));
-  const iocRows = iocs.map((i) => [LABEL[i.type], shown(i)]);
-  S('iocs', `Indicators of compromise (${iocRows.length})`, [iocRows.length ? { t: 'table', head: ['Type', 'Value (defanged: safe to paste)'], rows: iocRows, widths: [24, 76], mono: [false, true] } : { t: 'p', text: 'No indicators to block.' }, { t: 'p', small: true, text: 'Defanged values replace "." with "[.]" and "http" with "hxxp" so they cannot be clicked by accident. The STIX and JSON exports carry the exact values for tools.' }]);
+  const order: IocRole[] = ['malicious', 'spoofed', 'shared', 'seen'];
+  const iocRows = [...iocs].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)).map((i) => [LABEL[i.type], ROLE_LABEL[i.role], shown(i)]);
+  const toBlock = iocs.filter((i) => i.role === 'malicious').length;
+  S('iocs', `Indicators of compromise (${toBlock} to block, ${iocRows.length} in all)`, [iocRows.length ? { t: 'table', head: ['Type', 'Part', 'Value (defanged: safe to paste)'], rows: iocRows, widths: [20, 20, 60], mono: [false, false, true] } : { t: 'p', text: 'No indicators to block.' }, { t: 'p', small: true, text: 'Defanged values replace "." with "[.]" and "http" with "hxxp" so they cannot be clicked by accident. The JSON export carries every exact value; the STIX export carries only those marked “block” as malicious.' }]);
 
   /* detection */
-  const ind = indicators(report, 100);
-  const sd = ind.senderDomain;
-  const hashes = [...new Set(files.map((a) => a.sha256))];
-  const rawUrls = ind.urls.slice(0, 5);
+  const kql = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  const blockable = (t: IocType) => iocs.filter((i) => i.type === t && i.role === 'malicious').map((i) => i.value);
+  const from = email.from;
+  const senderRole = iocs.find((i) => i.type === 'sender')?.role ?? 'seen';
+  const ownDomain = senderRole === 'malicious' && from && !FREE_MAIL_DOMAINS.has(from.domain);
+  const hashes = blockable('sha256');
+  const rawUrls = blockable('url').slice(0, 5);
+  const hosts = blockable('domain').slice(0, 10);
+  // A faked or free-mail domain sends plenty of honest email, so those queries name the exact address and the failed check.
+  const who = !from ? null
+    : ownDomain ? `SenderFromDomain == ${kql(from.domain)}`
+    : senderRole === 'spoofed' ? `SenderFromAddress =~ ${kql(from.address)} and AuthenticationDetails has "fail"${forensics.originIp ? ` and SenderIPv4 == ${kql(forensics.originIp)}` : ''}`
+    : senderRole === 'malicious' ? `SenderFromAddress =~ ${kql(from.address)}`
+    : `SenderFromAddress =~ ${kql(from.address)} and Subject == ${kql(email.subject)}`;
   S('detection', 'Detection and hunting suggestions', [
     { t: 'p', small: true, text: 'Queries contain real values for pasting into your tools. Do not open them in a browser.' },
-    ...(sd ? [{ t: 'code' as const, text: `// Microsoft Defender / Sentinel (KQL)\nEmailEvents\n| where SenderFromDomain == "${sd}" or SenderMailFromDomain == "${sd}"\n| project Timestamp, NetworkMessageId, SenderFromAddress, RecipientEmailAddress, Subject, DeliveryAction` }] : []),
-    ...(rawUrls.length ? [{ t: 'code' as const, text: `// Microsoft Defender / Sentinel (KQL): who received these links\nEmailUrlInfo\n| where Url in~ (${rawUrls.map((u) => `"${u}"`).join(', ')})\n| join EmailEvents on NetworkMessageId` }] : []),
-    ...(hashes.length ? [{ t: 'code' as const, text: `// Attachments with these hashes\nEmailAttachmentInfo\n| where SHA256 in~ (${hashes.map((h) => `"${h}"`).join(', ')})` }] : []),
-    ...(sd ? [{ t: 'code' as const, text: `# Google Workspace / Gmail search (Admin console email log search or Vault)\nfrom:(${sd})${email.messageId ? `\nrfc822msgid:${email.messageId.replace(/[<>]/g, '')}` : ''}` }] : []),
-    { t: 'ul', items: ['Add the sender, Reply-To and the domains above to your mail gateway block list.', 'Add the URLs and domains to web proxy and DNS filtering.', 'Add the file hashes to endpoint protection block lists.', 'Search mail logs for other messages with the same sender infrastructure, subject pattern or Message-ID domain.'] },
+    ...(senderRole === 'spoofed' ? [{ t: 'p' as const, text: `${defangText(from!.domain)} was faked in this email and sends genuine mail too. Do not block it.` }] : []),
+    ...(who ? [{ t: 'code' as const, text: `// Microsoft Defender / Sentinel (KQL)\nEmailEvents\n| where ${who}\n| project Timestamp, NetworkMessageId, SenderFromAddress, RecipientEmailAddress, Subject, DeliveryAction` }] : []),
+    ...(rawUrls.length ? [{ t: 'code' as const, text: `// Microsoft Defender / Sentinel (KQL): who received these links\nEmailUrlInfo\n| where Url in~ (${rawUrls.map(kql).join(', ')})${hosts.length ? ` or UrlDomain in~ (${hosts.map(kql).join(', ')})` : ''}\n| join EmailEvents on NetworkMessageId` }] : []),
+    ...(hashes.length ? [{ t: 'code' as const, text: `// Attachments with these hashes\nEmailAttachmentInfo\n| where SHA256 in~ (${hashes.map(kql).join(', ')})` }] : []),
+    ...(from ? [{ t: 'code' as const, text: `# Google Workspace / Gmail search (Admin console email log search or Vault)\nfrom:(${ownDomain ? from.domain : from.address})${email.messageId ? `\nrfc822msgid:${email.messageId.replace(/[<>]/g, '')}` : ''}` }] : []),
+    { t: 'ul', items: toBlock ? ['Add the addresses and domains marked “block” to your mail gateway block list.', 'Add the URLs and domains marked “block” to web proxy and DNS filtering.', 'Add the file hashes marked “block” to endpoint protection block lists.', 'Search mail logs for other messages with the same subject pattern, origin IP or Message-ID domain.'] : ['Nothing here is safe to block by itself. Search mail logs for other messages with the same subject pattern, origin IP or Message-ID domain.'] },
   ]);
 
   /* remediation */
   S('response', 'Containment and remediation checklist', [
-    { t: 'checklist', items: ['Preserve the original message (.eml) and this report before deleting anything.', 'Identify every recipient (mail logs) and who clicked or opened attachments (proxy, DNS and endpoint logs).', 'Purge the message from all mailboxes and quarantine matching ones.', 'Block the sender, domains, URLs and hashes listed above.', ...(kinds.some((k) => ['credential-phishing', 'consent', 'account-takeover'].includes(k.kind)) ? ['For affected users: reset passwords, revoke sessions and refresh tokens, review OAuth app consents, MFA methods, mailbox rules, forwarding and delegates.'] : []), ...(files.some((a) => a.flags.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high)) ? ['For anyone who opened the attachment: isolate the device, run an endpoint scan, collect a triage image and review for persistence.'] : []), ...(kinds.some((k) => k.kind === 'payment-fraud') ? ['Verify any related payment by phone with a known number; ask the bank to recall funds if money moved.'] : []), 'Report externally (APWG, Netcraft, national CERT) and notify any impersonated brand.', 'Run a short awareness note to staff with the key signs from this email.', 'Record the outcome and close the case.'] },
+    { t: 'checklist', items: ['Preserve the original message (.eml) and this report before deleting anything.', 'Identify every recipient (mail logs) and who clicked or opened attachments (proxy, DNS and endpoint logs).', 'Purge the message from all mailboxes and quarantine matching ones.', 'Block the addresses, domains, URLs and hashes marked “block” above.', ...(kinds.some((k) => ['credential-phishing', 'consent', 'account-takeover'].includes(k.kind)) ? ['For affected users: reset passwords, revoke sessions and refresh tokens, review OAuth app consents, MFA methods, mailbox rules, forwarding and delegates.'] : []), ...(files.some((a) => a.flags.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high)) ? ['For anyone who opened the attachment: isolate the device, run an endpoint scan, collect a triage image and review for persistence.'] : []), ...(kinds.some((k) => k.kind === 'payment-fraud') ? ['Verify any related payment by phone with a known number; ask the bank to recall funds if money moved.'] : []), 'Report externally (APWG, Netcraft, national CERT) and notify any impersonated brand.', 'Run a short awareness note to staff with the key signs from this email.', 'Record the outcome and close the case.'] },
   ]);
 
   /* limitations & method */

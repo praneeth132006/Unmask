@@ -154,7 +154,9 @@ export function analystReport(report: Report, version: string, now = new Date())
   }
   section('Recommended actions');
   if (report.verdict === 'high') {
-    out.push('- Do not click, reply or open files. Report it and delete it.', '- Search other mailboxes for the sender, Reply-To, URLs and hashes above, and block them.', '- If anyone clicked or replied: reset their password, revoke sessions and app consents, and check their mailbox rules.');
+    const money = kinds.some((k) => k.kind === 'payment-fraud');
+    if (money) out.push('- If money was sent: call the bank now and ask for a recall.');
+    out.push(money ? '- Keep it as evidence. Do not act on it, click, reply or open files.' : '- Do not click, reply or open files. Report it and delete it.', '- Search other mailboxes for the same message. Block only what belongs to the scammer: the case report marks which.', '- If anyone clicked or replied: reset their password, revoke sessions and app consents, and check their mailbox rules.');
   } else if (report.verdict === 'suspicious') {
     out.push('- Confirm with the sender through a known channel (phone, official app) before acting.', '- Run a sandbox scan of the links and a VirusTotal check of the files.');
   } else if (isNotChecked(report)) {

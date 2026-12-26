@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRawEmail } from '../src/core/analyze';
-import { matchRadar, mergeFeeds, radarHash, radarIndicators, sanitizeFeed, subjectShape, type RadarFeed } from '../src/analyzers/radar';
-import { buildRadarFeed, parseRadarIssue } from '../src/report/radarFeed';
+import { matchRadar, mergeFeeds, radarHash, radarIndicators, radarShareable, widelyUsedHashes, sanitizeFeed, subjectShape, type RadarFeed } from '../src/analyzers/radar';
+import { buildRadarFeed, parseRadarIssue, tallyReports } from '../src/report/radarFeed';
 import { radarIssueUrl } from '../src/ui/components/RadarReport';
 import { fixture } from './helpers';
 
@@ -73,23 +73,43 @@ describe('Scam radar list', () => {
   });
   const H = 'd:0123456789abcdef';
 
-  it('publishes a fingerprint only when two different people reported it', async () => {
-    const now = new Date('2026-12-10T00:00:00Z');
-    expect((await buildRadarFeed([], [issue('a', [H]), issue('A', [H])], now)).entries).toHaveLength(0);
-    const feed = await buildRadarFeed([], [issue('a', [H]), issue('b', [H])], now);
-    expect(feed.entries).toEqual([{ h: H, reports: 2, firstSeen: '2026-12-01T00:00:00Z', source: 'community', brand: 'PayPal' }]);
+  const now = new Date('2026-12-10T00:00:00Z');
+
+  it('counts people, not issues, and never publishes a report by itself', async () => {
+    expect(tallyReports([issue('a', [H]), issue('A', [H]), issue('b', [H])], now)).toMatchObject([{ h: H, reports: 2, brand: 'PayPal' }]);
+    expect((await buildRadarFeed([], [], now)).entries).toHaveLength(0);
   });
 
-  it('ignores rejected, old, foreign and malformed issues', async () => {
-    const now = new Date('2026-12-10T00:00:00Z');
-    const feed = await buildRadarFeed([], [
-      issue('a', [H], { labels: ['radar-reject'] }), issue('b', [H]),
+  it('publishes what a maintainer approved, and drops it when it is old', async () => {
+    const ok = { h: H, reports: 2, firstSeen: '2026-12-01T00:00:00Z', brand: 'PayPal' };
+    expect((await buildRadarFeed([], [ok], now)).entries).toEqual([{ ...ok, source: 'community' }]);
+    expect((await buildRadarFeed([], [{ ...ok, firstSeen: '2026-01-01T00:00:00Z' }], now)).entries).toHaveLength(0);
+    expect((await buildRadarFeed([], [{ ...ok, h: 'nonsense' }, null], now)).entries).toHaveLength(0);
+  });
+
+  it('ignores rejected, old, foreign and malformed issues', () => {
+    expect(tallyReports([
+      issue('a', [H], { labels: ['radar-reject'] }),
       issue('c', [H], { createdAt: '2025-01-01T00:00:00Z' }),
       issue('d', [H], { title: 'Bug report' }),
       { ...issue('e', [H]), body: 'no fingerprints' },
-    ], now);
-    expect(feed.entries).toHaveLength(0);
+    ], now)).toHaveLength(0);
     expect(parseRadarIssue('```radar\n{"v":1,"h":["javascript:alert(1)"]}\n```')).toBeNull();
+  });
+
+  it('never shares a faked company, the person’s own organisation or a harmless link', async () => {
+    const mail = (auth: string, subject = 'Your invoice is ready') => ['Authentication-Results: mx.google.com; ' + auth, 'From: Accounts <billing@small-bakery.example>', 'To: me@my-work.example', `Subject: ${subject}`, 'Content-Type: text/html', '', '<p>Sign in at <a href="https://paypa1-secure.top/login">PayPal</a> or see <a href="https://my-work.example/help">help</a> and <a href="https://harmless-blog.example/a">a blog</a>.</p>'].join('\r\n');
+    const names = async (raw: string) => (await radarShareable(await analyzeRawEmail(raw))).filter((i) => i.type === 'd' || i.type === 'f').map((i) => i.label);
+    expect(await names(mail('dmarc=fail header.from=small-bakery.example'))).toEqual(['the website paypa1-secure.top']);
+    const pass = 'dkim=pass header.d=small-bakery.example; spf=pass smtp.mailfrom=small-bakery.example; dmarc=pass header.from=small-bakery.example';
+    expect(await names(mail(pass))).toContain("the sender's domain small-bakery.example");
+    expect(await names(mail(pass, 'Fwd: Your invoice is ready'))).toEqual(['the website paypa1-secure.top']);
+  });
+
+  it('can refuse widely used websites by their code alone', async () => {
+    const never = await widelyUsedHashes();
+    for (const d of ['paypal.com', 'gmail.com', 'dropbox.com']) expect(never.has(await radarHash('d', d))).toBe(true);
+    expect(never.has(await radarHash('d', 'evil.top'))).toBe(false);
   });
 
   it('includes confirmed Scam watch domains straight away', async () => {

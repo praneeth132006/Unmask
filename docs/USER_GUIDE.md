@@ -199,9 +199,9 @@ On Suspicious and High risk emails, **Warn someone about this email** makes a pi
 
 ### Scam radar: warn every other Unmask user
 
-Below that, **Report this scam** shares the scam with everyone who uses Unmask, without sharing the email. Unmask turns the scam into a few **anonymous fingerprints**: one-way codes made from the website its links go to, the sender's domain, any attached files, and the shape of the subject and layout. The codes can't be turned back into the email, your address or the links. **What is shared** lists every code before you send.
+Open **Report to others, or export** and press **Report on GitHub** to warn everyone who uses Unmask, without sharing the email. Unmask turns the scam into a few **fingerprints**: codes made from the website its links go to, the sender's domain, any attached files, and the shape of the subject and layout. Your address and the text can't be worked out from them, but someone determined could work out which website or sender domain a code stands for. A company whose name was only faked, your own organisation and harmless links are left out. **What is shared** lists every code and what it was made from before you send.
 
-The button opens a GitHub issue with only those codes (and the brand name, if the scam faked one). You need a GitHub account and you press **Submit** yourself, so your GitHub name shows as the reporter. When **two different people** report the same fingerprint, it goes onto the public list at the next website update (every 6 hours). Cases in [Scam watch](https://praneeth132006.github.io/Unmask/scams.html) are on it straight away.
+The button opens a public GitHub issue with only those codes (and the brand name, if the scam faked one). You need a GitHub account and you press **Submit** yourself, so your GitHub name shows as the reporter. A maintainer looks at each report before it goes onto the public list. Cases in [Scam watch](https://praneeth132006.github.io/Unmask/scams.html) are on it already. If your own website or domain is listed by mistake, open an issue titled "Scam radar removal".
 
 Everyone's Unmask downloads that list a few times a day and compares each email with it on the computer. A match shows **N Unmask users reported this scam** (or **Matches a confirmed scam campaign**), adds to the score, and says which part matched. Downloading the list sends nothing about your email. Turn it off under **Settings → Privacy → Scam radar**.
 
@@ -525,7 +525,7 @@ Open Settings with the **gear icon**. The **?** icon next to it opens this guide
 - **urlscan.io scans** are always private (50 free per day). There is no setting: links in your email can contain personal tokens.
 - **Protection inside your mailbox:** the warning banner, inbox badges, and the link and reply checks, each with its own switch.
 - **Privacy → Remember who emails me:** powers first-contact warnings. Shows how many senders are remembered, with **Forget all**.
-- **Privacy → Scam radar:** on by default. Downloads the public list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on your computer. Nothing about your email is sent.
+- **Privacy → Scam radar:** on by default. Downloads the public list of scam fingerprints from the Unmask website a few times a day and compares emails with it on your computer. Nothing about your email is sent.
 - **Privacy → Check how old the sender's domain is:** on by default. It sends only the domain name (for example `example.com`) to rdap.org, the public registry lookup.
 - **Privacy → Check certificate history and mail records:** on by default. Sends only domain names to crt.sh and dns.google to spot brand-new certificates and domains without mail records, and fetches each DKIM signing key so Unmask can verify signatures itself.
 - **Privacy → Check who runs the sending server:** off by default. Sends the IP address of the server that delivered the email (never your own) to dns.google, to spot mail sent from home connections and rented servers.

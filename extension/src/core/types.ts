@@ -270,6 +270,8 @@ export interface Report {
   unchecked?: string[];
   /** Bank accounts the email or its files ask to be paid into. */
   payees?: import('../analyzers/payee').PayeeAccount[];
+  /** Where links led when the user traced or scanned them. */
+  traced?: { from: string; urls: string[] }[];
   /** Emails attached to this one ("forward as attachment"), analyzed the same way. */
   attachedEmails?: { filename: string; report: Report }[];
 }

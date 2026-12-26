@@ -26,7 +26,7 @@ Unmask is a browser extension that analyses emails for signs of phishing. It is 
 
 **Yearly recap.** For risky emails, the weekly counts also keep the name of the brand the email pretended to be (for example PayPal) and the kind of trick, so *Your year with Unmask* can show them. No addresses, subjects or content. The picture is made in your browser and goes only where you share it.
 
-**Scam radar.** Unmask downloads a public list of anonymous scam fingerprints from `praneeth132006.github.io/Unmask/feeds/radar.json` a few times a day (the same file for everyone; GitHub Pages sees your IP address, as with any visit) and compares emails with it on your computer. Nothing about your email is sent. Turn it off under Settings → Privacy.
+**Scam radar.** Unmask downloads a public list of scam fingerprints from `praneeth132006.github.io/Unmask/feeds/radar.json` a few times a day (the same file for everyone; GitHub Pages sees your IP address, as with any visit) and compares emails with it on your computer. Nothing about your email is sent. Turn it off under Settings → Privacy.
 
 ## What is sent, and only when
 

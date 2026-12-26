@@ -1,15 +1,16 @@
 /**
  * Scam radar: a shared early warning that never shares an email.
  *
- * When someone flags a scam, Unmask turns it into a handful of anonymous
- * fingerprints: one-way hashes of the scam link's website, the sender's
- * domain, the attached files, and the shape of the subject and the layout.
- * Hashes can't be turned back into the email, the recipient or the links.
- * Everyone's Unmask downloads the list of fingerprints that enough different
- * people reported, and warns when a new email matches one.
+ * When someone flags a scam, Unmask turns it into a handful of fingerprints:
+ * one-way codes of the scam link's website, the sender's domain, the attached
+ * files, and the shape of the subject and the layout. The email and its
+ * recipient can't be worked out from them, but the website or sender domain
+ * can: anyone may code a list of domains and compare. So the panel shows the
+ * domains before sharing. Everyone's Unmask downloads the fingerprints a
+ * maintainer approved, and warns when a new email matches one.
  */
 import type { Finding, Report } from '../core/types';
-import { brandOwningDomain, FREE_MAIL_DOMAINS } from './brands';
+import { BRANDS, brandOwningDomain, FREE_MAIL_DOMAINS } from './brands';
 import { registrableDomain } from '../lib/domain';
 
 /**
@@ -44,7 +45,7 @@ export interface RadarFeed {
   entries: RadarEntry[];
 }
 
-/** Fixed, public: it only stops the hashes being reused by other lists, it is not a secret. */
+/** Fixed, public: it only stops the hashes being reused by other lists. It is not a secret and hides nothing. */
 const PEPPER = 'unmask-radar-v1';
 export const RADAR_HASH = /^[dfasb]:[0-9a-f]{16}$/;
 
@@ -90,7 +91,37 @@ export function layoutShape(html: string | null): string | null {
   return tags.length >= 30 ? tags.slice(0, 400).join(',') : null;
 }
 
-/** The anonymous fingerprints of an email. */
+/** One customer's page on a hosting service, or the service itself. */
+export const isSharedHost = (host: string) => SHARED_HOSTING.test(host.toLowerCase());
+
+/** Widely used services: a match on one of these would hit honest mail. */
+export function isWidelyUsed(domain: string): boolean {
+  return NEVER.has(domain) || FREE_MAIL_DOMAINS.has(domain) || !!brandOwningDomain(domain);
+}
+
+/** Every widely used website as a fingerprint, so an approval can refuse them without knowing what a code stands for. */
+export async function widelyUsedHashes(): Promise<Set<string>> {
+  const all = [...NEVER, ...FREE_MAIL_DOMAINS, ...BRANDS.flatMap((b) => b.domains)];
+  return new Set((await Promise.all(all.flatMap((d) => [radarHash('d', d), radarHash('f', d)]))));
+}
+
+const doubtful = (l: Report['links'][number]) => l.flags.some((f) => f.severity === 'medium' || f.severity === 'high' || f.severity === 'critical');
+
+/**
+ * What may be shared about a scam. The innocent parties in it are left out: the person's own organisation, a company
+ * whose address was only faked (DMARC didn't pass) or whose email was forwarded, and harmless links beside a flagged one.
+ */
+export async function radarShareable(report: Report): Promise<RadarIndicator[]> {
+  const own = new Set(report.email.to.map((m) => registrableDomain(m.domain)).filter((d) => d && !FREE_MAIL_DOMAINS.has(d)));
+  const flagged = report.links.some(doubtful);
+  const links = report.links.filter((l) => !own.has(l.domain.toLowerCase()) && (!flagged || doubtful(l)));
+  const from = report.email.from ? registrableDomain(report.email.from.domain) : '';
+  const forwarded = /^\s*(?:fwd?|wg|tr|rv)\s*:/i.test(report.email.subject) || !!report.attachedEmails?.length;
+  const senderProven = report.auth.dmarc === 'pass' && !own.has(from) && !forwarded;
+  return (await radarIndicators({ ...report, links })).filter((i) => i.type !== 'f' || senderProven);
+}
+
+/** The fingerprints of an email, for comparing with the list on this device. */
 export async function radarIndicators(report: Pick<Report, 'email' | 'links' | 'attachments'>): Promise<RadarIndicator[]> {
   const out = new Map<string, RadarIndicator>();
   const add = async (type: RadarType, value: string, label: string) => {
@@ -158,7 +189,7 @@ export function radarFindings(match: RadarMatch | null): Finding[] {
     severity: strong ? 'high' : 'medium',
     points: strong ? 30 : 18,
     title: match.confirmed ? 'Matches a confirmed scam campaign' : `${match.reports} Unmask users reported this scam`,
-    detail: `It matches ${who}${brand ? ` pretending to be ${brand}` : ''}${first ? `, first seen ${when(first)}` : ''}: ${parts.join(', ')}. Only anonymous fingerprints were compared, on this device; no email was shared.`,
+    detail: `It matches ${who}${brand ? ` pretending to be ${brand}` : ''}${first ? `, first seen ${when(first)}` : ''}: ${parts.join(', ')}. Only fingerprints were compared, on this device; no email was shared.`,
     plain: match.confirmed ? 'It is part of a scam campaign Unmask already knows about.' : 'Other Unmask users have already reported this same scam.',
     target: { kind: 'body' },
   }];

@@ -26,12 +26,24 @@ function validIban(iban: string): boolean {
   return rest === 1;
 }
 
+/** The numbers written out in full, for a report the user makes for their bank. Never stored. */
+export function payeeNumbers(text: string): string[] {
+  const out: string[] = [];
+  payeeAccounts(text, (kind, id) => {
+    const cut = ({ uk: 6, in: 11, us: 9, au: 6 } as Record<string, number>)[kind];
+    out.push(cut === undefined ? `IBAN ${id}` : `${({ uk: 'Sort code', in: 'IFSC', us: 'Routing number', au: 'BSB' } as Record<string, string>)[kind]} ${id.slice(0, cut)}, account ${id.slice(cut)}`);
+  });
+  return out.slice(0, 10);
+}
+
 /** Numbers that belong to an account: IBAN, UK sort code, US routing, Indian IFSC and Australian BSB with an account number. */
-export function payeeAccounts(text: string): PayeeAccount[] {
+export function payeeAccounts(text: string, onFull?: (kind: string, id: string) => void): PayeeAccount[] {
   const out = new Map<string, PayeeAccount>();
   const add = (kind: string, id: string, shown: string) => {
     const code = digest(`${kind}:${id}`);
-    if (!out.has(code)) out.set(code, { label: shown, code });
+    if (out.has(code)) return;
+    out.set(code, { label: shown, code });
+    onFull?.(kind, id);
   };
   const near = (from: number, re: RegExp) => text.slice(from, from + 120).match(re)?.[1]?.replace(/[ -]/g, '');
   for (const m of text.matchAll(/\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){3,8})\b/g)) {

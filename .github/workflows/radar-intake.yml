@@ -34,7 +34,7 @@ jobs:
         run: |
           gh label create radar --color 9bd14c --description 'Scam radar report' --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh issue edit "$NUM" --add-label radar --repo "$GITHUB_REPOSITORY"
-          gh issue close "$NUM" --reason completed --repo "$GITHUB_REPOSITORY" --comment "Thank you. $COUNT anonymous fingerprints received. Each one reaches every Unmask user once another person reports the same scam, at the next website update (every 6 hours). Nothing else from this issue is used."
+          gh issue close "$NUM" --reason completed --repo "$GITHUB_REPOSITORY" --comment "Thank you. $COUNT fingerprints received. A maintainer looks at them before they reach other Unmask users. Nothing else from this issue is used. If your website or email domain was listed by mistake, open an issue titled Scam radar removal and it will be taken off."
       - name: Not a report
         if: steps.check.outputs.count == '0'
         env:

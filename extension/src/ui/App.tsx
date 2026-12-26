@@ -678,6 +678,7 @@ export function App() {
                   {tab === 'sender' && <SenderTab report={report} settings={settings} domainAge={domainAge} intel={intel} onCheckIntel={() => void checkIntel(report, runId.current)} onCheckAge={() => void checkDomainAge(report, runId.current)} onHoverSender={(on) => highlight(on ? { kind: 'sender' } : null)} />}
                   {tab === 'links' && (
                     <LinksTab
+                      onTraced={(from, urls) => setReport((r) => (r ? { ...r, traced: [...(r.traced ?? []).filter((t) => t.from !== from), { from, urls }] } : r))}
                       report={report}
                       settings={settings}
                       onSettingsChange={setSettings}
