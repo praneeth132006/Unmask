@@ -4,7 +4,7 @@ import { browser } from 'wxt/browser';
 import type { BackgroundFetchRequest, BackgroundFetchResponse, FetchRawResponse, GmailMessageRef, GmailState, OpenPanelRequest } from '../src/lib/messages';
 import { analyzeInPage } from '../src/lib/remoteAnalyze';
 import { loadHistory, rememberSender } from '../src/lib/historyStore';
-import { loadProtection } from '../src/lib/protectionStore';
+import { loadProtection, PROTECTION_KEY } from '../src/lib/protectionStore';
 import { loadRadar } from '../src/lib/radarStore';
 import { previewLink } from '../src/lib/previewClient';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, type Settings } from '../src/lib/settings';
@@ -34,6 +34,7 @@ export default defineContentScript({
       readState,
       fetchRaw: cachedFetchRaw,
       reportPhishing: (ref) => reportPhishingInGmail(document, ref),
+      onReport: (ref, report) => protectionRef?.update(ref, report),
       inboxStatus: () => protectionRef?.inboxStatus() ?? { rows: 0, peekButtons: 0, peekEnabled: false },
       onInvalidated: (cb) => ctx.onInvalidated(cb),
     });
@@ -45,6 +46,7 @@ export default defineContentScript({
         settings = { ...DEFAULT_SETTINGS, ...(changes[SETTINGS_KEY].newValue as Partial<Settings>) };
         void protection.scan();
       }
+      if (area === 'local' && changes[PROTECTION_KEY]) protection.recheck();
     };
     const protection = startProtection({
       doc: document,
@@ -100,7 +102,7 @@ function cachedFetchRaw(message: GmailMessageRef): Promise<FetchRawResponse> {
 }
 
 function accountIndex(): string {
-  return location.pathname.match(/\/mail\/u\/(\d+)/)?.[1] ?? '0';
+  return location.pathname.match(/\/mail\/u\/(\d+(?:\/d\/[\w-]+)?)/)?.[1] ?? '0';
 }
 
 /** Expanded messages in the open thread. Gmail's class names change, so lean on data attributes. */

@@ -22,6 +22,8 @@ export type PanelRequest =
   | { type: 'unmask:highlight'; message: GmailMessageRef; target: import('./highlight').HighlightTarget | null }
   /** Open Gmail's own "Report phishing" for this message; Gmail then asks the user to confirm. */
   | { type: 'unmask:report-phishing'; message: GmailMessageRef }
+  /** The panel's online checks changed the verdict: the banner must say the same. */
+  | { type: 'unmask:report-updated'; message: GmailMessageRef; report: import('../core/types').Report }
   /** How many inbox rows the page shows and how many have a Peek button. */
   | { type: 'unmask:inbox-status' };
 

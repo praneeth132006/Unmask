@@ -65,6 +65,29 @@ function notCheckedReport(email: ParsedEmail | null, reason: string): Report {
   };
 }
 
+const RUNS = /\.(?:exe|scr|msi|bat|cmd|ps1|vbs|jse?|wsf|hta|lnk|jar|iso|img|vhdx?|one|docm|dotm|xlsm|xlsb|pptm|apk)$/i;
+const PAGE = /\.(?:s?html?|svg)$/i;
+
+/** In Outlook on the web only the names of files can be read (see outlookDom.ts). The name alone can give one away. */
+function outlookFiles(email: ParsedEmail): { unchecked: string[]; findings: Finding[] } {
+  const unchecked: string[] = [];
+  const findings: Finding[] = [];
+  const pictures = Number(getHeaders(email, 'x-unmask-pictures-not-read')[0] ?? 0);
+  if (pictures > 0) unchecked.push(`${pictures === 1 ? 'A picture' : `${Math.min(pictures, 99)} pictures`} in this email couldn’t be read, so any QR code in ${pictures === 1 ? 'it' : 'them'} wasn’t checked.`);
+  const packed = getHeaders(email, 'x-unmask-files-not-read')[0];
+  if (!packed) return { unchecked, findings };
+  const names = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(packed.trim()), (c) => c.charCodeAt(0)))) as unknown;
+  const list = Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string').slice(0, 20) : [];
+  if (!list.length) return { unchecked, findings };
+  unchecked.push(`${list.length === 1 ? 'The attached file' : 'The attached files'} (${list.join(', ')}). Outlook doesn’t show file contents to extensions. Download the email and drop it on Unmask to check ${list.length === 1 ? 'it' : 'them'}.`);
+  const bad = list.find((n) => RUNS.test(n)) ?? list.find((n) => PAGE.test(n));
+  if (bad) {
+    const page = !RUNS.test(bad);
+    findings.push({ id: 'risky-file-name', category: 'attachments', severity: page ? 'medium' : 'high', points: page ? 15 : 25, title: page ? 'An attached file is a web page' : 'An attached file is a type that can run programs', detail: `${bad}. ${page ? 'Scammers attach fake sign-in pages, because mail filters check links more than files.' : 'People rarely send files like this by email, and opening one can install harmful software.'}`, plain: page ? 'An attached file is really a web page, a common way to show a fake sign-in.' : 'An attached file could harm your computer if you open it.' });
+  }
+  return { unchecked, findings };
+}
+
 /** What an attached email's verdict means for the email carrying it. */
 function attachedEmailFindings(list: NonNullable<Report['attachedEmails']>): Finding[] {
   return list.flatMap(({ filename, report }): Finding[] => {
@@ -189,6 +212,8 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   if (depth < MAX_EMAIL_DEPTH) for (const a of inner.slice(0, 5)) attachedEmails.push({ filename: a.filename, report: await analyzeRawEmail(a.content, opts, depth + 1) });
 
   const unchecked = [...unreadParts(email), ...files.unchecked];
+  const namesOnly = attempt('attachment names', { unchecked: [], findings: [] }, () => outlookFiles(email));
+  unchecked.push(...namesOnly.unchecked);
   const language = attempt('language', null, () => detectLanguage(content.visibleText));
   if (language && !language.reads) unchecked.push(`The wording: this email seems to be in ${language.name}, which Unmask can’t read yet. Only the sender, links and files were checked.`);
   if (inner.length > attachedEmails.length) unchecked.push('An email attached inside this one was too deep to check.');
@@ -198,7 +223,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // Real mail doesn't break the checks; an email that does was probably built to.
   const failedFinding: Finding[] = failed.length ? [{ id: 'check-failed', category: 'content', severity: 'medium', points: 10, title: 'Part of this email is malformed, so a check couldn’t run', detail: `Not checked: ${[...new Set(failed)].join(', ')}. Scammers sometimes break an email on purpose to get past checks.`, plain: 'Part of it is broken in a way that stops checks from working.' }] : [];
 
-  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...familiar, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding];
+  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...familiar, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...namesOnly.findings, ...failedFinding];
   // Trusting a whole shared service (xero.com) says nothing about which of its customers wrote.
   const trustApplies = verifiedTrusted && !platformSender;
   const findings = sortFindings(trustApplies ? applyTrust(everything) : everything);

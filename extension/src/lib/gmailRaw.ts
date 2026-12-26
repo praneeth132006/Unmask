@@ -54,6 +54,7 @@ export function findIkInHtml(html: string): string | null {
 
 /** Every URL shape Gmail has used for the original message, most reliable first. */
 export function candidateUrls(origin: string, accountIndex: string, msg: GmailMessageRef, ik: string | null): Candidate[] {
+  // A mailbox someone shared with you lives under /mail/u/0/d/<token>/, not /mail/u/0/.
   const base = `${origin}/mail/u/${accountIndex}/`;
   const legacy = msg.legacyId ?? permIdToLegacy(msg.permId);
   const ikParam = ik ? `ik=${encodeURIComponent(ik)}&` : '';

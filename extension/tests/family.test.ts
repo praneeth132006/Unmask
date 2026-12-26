@@ -106,7 +106,7 @@ describe('family mode inside Gmail', () => {
     await until(() => Boolean(dialog()));
     const labels = [...dialog()!.querySelectorAll('button, a')].map((b) => b.textContent);
     expect(labels).toEqual(['Ask Sam', 'Go back']);
-    expect(dialog()!.querySelector('a')!.getAttribute('href')).toMatch(/^mailto:sam@example\.org\?/);
+    expect(dialog()!.querySelector('a')!.getAttribute('href')).toMatch(/^https:\/\/mail\.google\.com\/mail\/u\/0\/\?view=cm&fs=1&to=sam%40example\.org&/);
     expect(dialog()!.textContent).toContain('Family mode is on');
     [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Go back')!.click();
     await until(() => events.some((e) => e.type === 'stopped' && e.what === 'link'));

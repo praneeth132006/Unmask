@@ -13,7 +13,7 @@ import type { MailSite } from './gmailProtect';
 
 export const OWA_KEY_ATTR = 'data-unmask-owa';
 /** Outlook wraps every rendered email in <div class="rps_XXXX">; the aria label is the English fallback. */
-export const OWA_BODY = '[class^="rps_"], [class*=" rps_"], [aria-label="Message body" i]';
+export const OWA_BODY = '[class^="rps_"], [class*=" rps_"], [aria-label="Message body" i], [id^="UniqueMessageBody"], [role="main"] [role="document"]';
 export const OUTLOOK_HOSTS = ['outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft'];
 
 const EMAIL = /[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/;
@@ -32,30 +32,87 @@ function hash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** "To:", "Cc:" and "Bcc:" lines, in the languages Outlook is used in most: their addresses are not the sender's. */
+const RECIPIENT = /^\s*(?:to|cc|bcc|para|a|à|an|naar|aan|do|til|till|kepada|kime|кому|копия|宛先|收件人|抄送|받는 사람|प्रति|إلى)\s*[:：]/i;
+
+function isRecipient(el: Element, root: Element): boolean {
+  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+    if (RECIPIENT.test(e.getAttribute('aria-label') ?? '') || RECIPIENT.test((e.textContent ?? '').slice(0, 24))) return true;
+  }
+  return false;
+}
+
 /** The sender shown in a message header: an element whose title, label or text holds an address. */
 function senderIn(root: Element, body: Element): { name: string; address: string } | null {
   for (const el of Array.from(root.querySelectorAll('[title], [aria-label], span, button')).slice(0, 400)) {
-    if (body.contains(el)) continue;
+    if (body.contains(el) || el.contains(body)) continue;
     const parts = [el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '', el.children.length === 0 ? (el.textContent ?? '') : ''];
     for (const p of parts) {
-      const m = p.match(EMAIL);
-      if (!m) continue;
+      if (!EMAIL.test(p) || isRecipient(el, root)) continue;
+      // The address is what stands in the last <…>. A sender can put another one in their name: "ceo@bank.com <x@evil.top>".
+      const angle = [...p.matchAll(/<\s*([^<>\s]+@[^<>\s]+)\s*>/g)].pop()?.[1];
+      const address = (angle && EMAIL.exec(angle)?.[0]) || [...p.matchAll(new RegExp(EMAIL, 'g'))].pop()![0];
       // "Name <addr>", "From: Name, addr" or just the address.
-      const name = p.replace(m[0], '').replace(/^(from|sender)\s*:\s*/i, '').replace(/[<>(),;]/g, ' ').replace(/\s+/g, ' ').trim();
-      return { name: name || (el.textContent ?? '').replace(m[0], '').replace(/[<>]/g, '').trim(), address: m[0] };
+      const at = p.lastIndexOf(address);
+      const name = (p.slice(0, at) + p.slice(at + address.length)).replace(/^(from|sender)\s*:\s*/i, '').replace(/[<>(),;]/g, ' ').replace(/\s+/g, ' ').trim();
+      return { name: name || (el.textContent ?? '').replace(address, '').replace(/[<>]/g, '').trim(), address };
     }
   }
   return null;
 }
 
-/** Climbs from the body to the smallest container that also shows the sender. */
+/** Climbs from the body to the smallest container that also shows the sender, never past the reading pane. */
 function containerOf(body: Element): { root: Element; sender: { name: string; address: string } | null } {
   let el: Element | null = body.parentElement;
   for (let i = 0; el && i < 14; i++, el = el.parentElement) {
+    // Beyond this lie the message list and other emails: an address found there belongs to someone else.
+    if (el.matches('body, html') || el.querySelector('[role="listbox"] [role="option"][aria-selected]')) break;
+    if (i > 0 && el.querySelectorAll(OWA_BODY).length > body.querySelectorAll(OWA_BODY).length + 1) break;
     const sender = senderIn(el, body);
     if (sender) return { root: el, sender };
+    if (el.matches('[role="main"]')) break;
   }
   return { root: body.parentElement ?? body, sender: null };
+}
+
+const FILE_NAME = /[^\\/:*?"<>|\n\r]{1,120}\.(?:pdf|docx?|docm|dotm|xlsx?|xlsm|xlsb|pptx?|pptm|rtf|txt|csv|zip|rar|7z|gz|iso|img|vhdx?|html?|shtml|svg|xml|eml|msg|ics|one|exe|scr|msi|bat|cmd|ps1|vbs|jse?|wsf|hta|lnk|jar|apk|dmg|pkg|png|jpe?g|gif|webp|heic|tiff?|mp[34]|wav|mov)(?![\w.])/i;
+
+/** Names of the files attached to a message. Outlook shows them; it does not hand their contents to the page. */
+function fileNames(root: Element, body: Element): string[] {
+  const out = new Set<string>();
+  for (const el of Array.from(root.querySelectorAll('[title], [aria-label], [role="option"]')).slice(0, 600)) {
+    if (body.contains(el) || el.contains(body)) continue;
+    for (const p of [el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '']) {
+      const m = p.match(FILE_NAME);
+      if (m) out.add(m[0].replace(/^(?:open|download|preview|attachment)\s+/i, '').trim());
+    }
+  }
+  return [...out].slice(0, 20);
+}
+
+/** Pictures already on screen, copied into the rebuilt email so QR codes in them can be read. Nothing is downloaded. */
+function embedPictures(live: Element, clone: Element): number {
+  const from = Array.from(live.querySelectorAll('img'));
+  const to = Array.from(clone.querySelectorAll('img'));
+  let missed = 0;
+  let copied = 0;
+  from.forEach((img, i) => {
+    if (/^(?:data|https?):/i.test(img.getAttribute('src') ?? '') && !/^https?:\/\/[^/]*(?:attachments\.|outlook\.)/i.test(img.src)) return;
+    const { naturalWidth: w, naturalHeight: h } = img;
+    if (!w || w < 21 || h < 21) return;
+    try {
+      if (copied >= 12 || w * h > 4_000_000) throw new Error('too many or too large');
+      const canvas = img.ownerDocument.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d')!.drawImage(img, 0, 0);
+      to[i]?.setAttribute('src', canvas.toDataURL('image/png'));
+      copied++;
+    } catch {
+      missed++;
+    }
+  });
+  return missed;
 }
 
 function subjectOf(doc: Document, root: Element): string {
@@ -98,12 +155,16 @@ export function buildOutlookRaw(doc: Document, ref: GmailMessageRef): string | n
   const clone = body.cloneNode(true) as Element;
   // Outlook prefixes the email's own classes and ids with x_; keep the structure, drop our marks.
   clone.querySelectorAll('[data-unmask-hl], [data-unmask-banner]').forEach((n) => n.remove());
+  const missed = embedPictures(body, clone);
+  const files = fileNames(root, body);
   const name = ref.fromName.replace(/["\\\r\n]/g, '');
   const headers = [
     `From: ${ref.fromEmail ? `"${encodeHeader(name)}" <${ref.fromEmail}>` : 'unknown'}`,
     `Subject: ${encodeHeader(ref.subject.replace(/[\r\n]/g, ' '))}`,
     `Message-ID: <${ref.permId}@outlook-web.unmask.invalid>`,
     'X-Unmask-Source: Outlook on the web, read from the page (original headers are not available here)',
+    ...(files.length ? [`X-Unmask-Files-Not-Read: ${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(files))))}`] : []),
+    ...(missed ? [`X-Unmask-Pictures-Not-Read: ${missed}`] : []),
     'MIME-Version: 1.0',
     'Content-Type: text/html; charset=utf-8',
     'Content-Transfer-Encoding: base64',
@@ -111,7 +172,16 @@ export function buildOutlookRaw(doc: Document, ref: GmailMessageRef): string | n
   return `${headers.join('\r\n')}\r\n\r\n${base64Lines(`<!doctype html><html><body>${clone.innerHTML}</body></html>`)}\r\n`;
 }
 
+/** Presses Outlook's own Report button. Outlook then asks what to report it as. */
+export function reportInOutlook(doc: Document): { ok: true } | { ok: false; error: string } {
+  const b = Array.from(doc.querySelectorAll('button, [role="button"], [role="menuitem"]')).find((e) => /^report(?: phishing| message| junk)?$/i.test((e.getAttribute('aria-label') ?? e.textContent ?? '').trim()));
+  if (!b) return { ok: false, error: 'Outlook’s Report button isn’t on screen. In Outlook, use Report → Report phishing above the email, or … → Report.' };
+  for (const type of ['mousedown', 'mouseup', 'click']) b.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+  return { ok: true };
+}
+
 export const OUTLOOK_SITE: MailSite = {
+  home: (doc) => ({ app: 'outlook', origin: doc.location?.origin ?? 'https://outlook.office.com' }),
   findRoot: (doc, key) => doc.querySelector(`[${OWA_KEY_ATTR}="${key.replace(/["\\]/g, '\\$&')}"]`),
   rootOf: (el) => el.closest(`[${OWA_KEY_ATTR}]`),
   keyOfRoot: (root) => root.getAttribute(OWA_KEY_ATTR) ?? '',

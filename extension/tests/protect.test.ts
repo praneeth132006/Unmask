@@ -96,7 +96,7 @@ describe('protection inside a Gmail page', () => {
     await start({ 'thread-f:9': { verdict: 'high', score: 80, reasons: ['Lookalike domain'], at: Date.now() } });
     await until(() => document.querySelectorAll(`[${BADGE_ATTR}]`).length === 1);
     const rows = document.querySelectorAll('tr.zA');
-    expect(rows[0]!.querySelector(`[${BADGE_ATTR}]`)?.shadowRoot?.textContent).toContain('Risky');
+    expect(rows[0]!.querySelector(`[${BADGE_ATTR}]`)?.shadowRoot?.textContent).toContain('High risk');
     expect(rows[1]!.querySelector(`[${BADGE_ATTR}]`)).toBeNull();
   });
 

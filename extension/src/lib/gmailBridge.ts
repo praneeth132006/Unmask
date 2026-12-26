@@ -10,6 +10,7 @@
  * goes through `alive()` / `safely()`, and invalidation removes all listeners.
  */
 import type { FetchRawResponse, GmailState, InboxStatus, PanelRequest, ReportPhishingResponse, StateChanged } from './messages';
+import type { Report } from '../core/types';
 import { applyHighlight, clearHighlights } from './highlight';
 import { debounceMax } from './schedule';
 
@@ -31,6 +32,8 @@ export interface BridgeDeps {
   fetchRaw: (message: GmailState['messages'][number]) => Promise<FetchRawResponse>;
   /** Opens the mail app's own "report phishing" flow for a message. */
   reportPhishing?: (message: GmailState['messages'][number]) => Promise<ReportPhishingResponse>;
+  /** The panel has a newer verdict for this message. */
+  onReport?: (message: GmailState['messages'][number], report: Report) => void;
   inboxStatus?: () => InboxStatus;
   /** Called by WXT when it detects invalidation; the bridge also detects it itself. */
   onInvalidated?: (cb: () => void) => void;
@@ -116,6 +119,11 @@ export function startBridge(deps: BridgeDeps): { stop: () => void; notify: () =>
     }
     if (req?.type === 'unmask:highlight') {
       respond(sendResponse, { found: applyHighlight(doc, req.message, req.target) });
+      return;
+    }
+    if (req?.type === 'unmask:report-updated') {
+      deps.onReport?.(req.message, req.report);
+      respond(sendResponse, null);
       return;
     }
     if (req?.type === 'unmask:inbox-status') {

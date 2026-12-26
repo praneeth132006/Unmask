@@ -100,7 +100,7 @@ describe('Peek: check an inbox email without opening it', () => {
     Array.from(card()!.querySelectorAll('button')).find((b) => b.textContent === 'Read it safely in Unmask')!.click();
     expect(peeked).toHaveLength(1);
     // The full verdict now drives the row's badge.
-    await until(() => /Risky/.test(document.querySelector('#r1 [data-unmask-badge]')?.shadowRoot?.textContent ?? ''));
+    await until(() => /High risk/.test(document.querySelector('#r1 [data-unmask-badge]')?.shadowRoot?.querySelector('.g')?.textContent ?? ''));
   });
 
   it('checks unread rows by itself when asked to, and leaves read ones alone', async () => {

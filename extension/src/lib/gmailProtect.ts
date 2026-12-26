@@ -7,7 +7,7 @@
  * Everything runs locally. Dependencies are injected so it can be tested
  * against a fake Gmail page.
  */
-import { askHelperLink, familyBlocks, validHelper } from './family';
+import { askHelperLink, familyBlocks, validHelper, type MailHome } from './family';
 import type { StatEvent } from './stats';
 import type { Report } from '../core/types';
 import type { FetchRawResponse, GmailMessageRef, GmailState } from './messages';
@@ -16,9 +16,9 @@ import type { ProtectionList } from '../analyzers/protection';
 import type { RadarFeed } from '../analyzers/radar';
 import { recapTags } from './recap';
 import { findMessageRoot } from './highlight';
-import { BADGE_ATTR, BANNER_ATTR, PEEK_ATTR, confirmDialog, createBadge, createBanner, createNotCheckedStrip, createPeekButton, showPeekCard, topReasons, type DialogOptions } from './inpage';
+import { BADGE_ATTR, BANNER_ATTR, PEEK_ATTR, matchPageTheme, setInPageTextSize, confirmDialog, createBadge, createBanner, createNotCheckedStrip, createPeekButton, showPeekCard, topReasons, type DialogOptions } from './inpage';
 import { plainSummary } from '../core/plain';
-import { peekPrivacyLines, verdictLabel } from '../core/facts';
+import { isNotChecked, peekPrivacyLines, verdictLabel } from '../core/facts';
 import { contactWarning, linkWarning, pruneVerdicts, quickVerdict, replyWarning, type StoredVerdict } from './protect';
 import { press } from './gmailActions';
 import { inspectLink } from '../analyzers/links';
@@ -39,6 +39,9 @@ export interface ProtectSettings {
   familyMode?: boolean;
   helperName?: string;
   helperEmail?: string;
+  helperPhone?: string;
+  /** Larger text, in the banners and dialogs too. */
+  largeText?: boolean;
 }
 
 /** Where a mail web app keeps its messages. Gmail is the default; Outlook on the web has its own. */
@@ -58,6 +61,8 @@ export interface MailSite {
   inboxRows?(doc: Document): { row: Element; sender: Element; address: string; name: string; thread: string }[];
   /** The message to download for an inbox row, so it can be checked without opening it. */
   refForRow?(row: Element, thread: string): GmailMessageRef | null;
+  /** Where a new message can be written in this mail app. */
+  home?(doc: Document, state: GmailState | null): MailHome;
   /** Unread rows in the list. */
   isUnread?(row: Element): boolean;
   /** Where the badge and Peek button go in a row, so they're always visible. */
@@ -65,6 +70,7 @@ export interface MailSite {
 }
 
 export const GMAIL_SITE: MailSite = {
+  home: (_doc, state) => ({ app: 'gmail', account: state?.accountIndex ?? '0' }),
   findRoot: (doc, key) => findMessageRoot(doc, { permId: key.startsWith('msg-') ? key : null, legacyId: key.startsWith('msg-') ? null : key, fromName: '', fromEmail: '', subject: '' }),
   rootOf: (el) => el.closest('[data-message-id], [data-legacy-message-id]'),
   keyOfRoot: (root) => {
@@ -182,7 +188,7 @@ const HOLD_CLICK_MS = 3_000;
 /** Unread emails checked per hour, so a full inbox never floods the mail service. */
 const SCANS_PER_HOUR = 120;
 
-export function startProtection(deps: ProtectDeps): { stop: () => void; scan: () => Promise<void>; reports: Map<string, Report>; inboxStatus: () => { rows: number; peekButtons: number; peekEnabled: boolean } } {
+export function startProtection(deps: ProtectDeps): { stop: () => void; scan: () => Promise<void>; update: (ref: GmailMessageRef, report: Report) => void; recheck: () => void; reports: Map<string, Report>; inboxStatus: () => { rows: number; peekButtons: number; peekEnabled: boolean } } {
   const { doc, win } = deps;
   const site = deps.site ?? GMAIL_SITE;
   const reports = new Map<string, Report>();
@@ -216,23 +222,35 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     if (!make || !body?.parentElement) return;
     const banner = make();
     body.parentElement.insertBefore(banner, body);
+    matchPageTheme(banner);
     banners.set(key, { el: banner, state });
   }
 
   function drawBanner(key: string, report: Report) {
     const s = deps.settings();
-    if (!s.gmailBanner || dismissed.has(key)) return placeBanner(key, '', null);
-    if (report.verdict === 'clear') return placeBanner(key, 'unchecked', report.notChecked ? () => createNotCheckedStrip(doc, { reason: report.notChecked! }) : null);
+    if (!s.gmailBanner) return placeBanner(key, '', null);
+    if (report.verdict === 'clear') {
+      const files = report.unchecked?.find((u) => u.startsWith('The attached file'));
+      if (report.notChecked) return placeBanner(key, 'unchecked', () => createNotCheckedStrip(doc, { reason: report.notChecked! }));
+      return placeBanner(key, 'files', files ? () => createNotCheckedStrip(doc, { lead: 'files not checked.', reason: files, end: '' }) : null);
+    }
     const plain = plainSummary(report);
-    placeBanner(key, `${report.verdict}:${report.score}`, () =>
+    const label = verdictLabel(report);
+    // Hidden, not gone: a warning someone was talked into closing can be brought back.
+    if (dismissed.has(key)) {
+      return placeBanner(key, `hidden:${label}`, () => createNotCheckedStrip(doc, { lead: `${label}.`, reason: 'You hid the warning for this email.', end: '', button: 'Show it', onRetry: () => { dismissed.delete(key); drawBanner(key, report); } }));
+    }
+    placeBanner(key, JSON.stringify([label, report.score, plain, s.familyMode, s.helperName, s.helperEmail, s.largeText]), () =>
       createBanner(doc, {
         verdict: report.verdict,
         score: report.score,
         headline: plain.headline,
         reasons: plain.reasons.length ? plain.reasons : topReasons(report.findings),
+        action: plain.action,
+        ...askChoice(s, report),
         onOpenPanel: deps.openPanel,
         // In family mode a red warning stays: the person it protects shouldn't be talked into removing it.
-        onDismiss: familyBlocks(s, report) ? undefined : () => dismissed.add(key),
+        onDismiss: familyBlocks(s, report) ? undefined : () => { dismissed.add(key); drawBanner(key, report); },
       }),
     );
   }
@@ -252,11 +270,11 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     );
   }
 
-  function analyzeMessage(ref: GmailMessageRef, thread: string | null): Promise<Report | null> {
+  function analyzeMessage(ref: GmailMessageRef, thread: string | null, opened = false): Promise<Report | null> {
     const key = messageKey(ref);
     const running = inflight.get(key);
     if (running) return running;
-    const run = runAnalysis(ref, key, thread).finally(() => inflight.delete(key));
+    const run = runAnalysis(ref, key, thread, opened).finally(() => inflight.delete(key));
     inflight.set(key, run);
     return run;
   }
@@ -265,7 +283,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
    * `thread` is the conversation the message belongs to, read before any waiting starts: by the time a
    * slow email has downloaded, another one may be open, and the verdict must not land on that.
    */
-  async function runAnalysis(ref: GmailMessageRef, key: string, thread: string | null): Promise<Report | null> {
+  async function runAnalysis(ref: GmailMessageRef, key: string, thread: string | null, opened: boolean): Promise<Report | null> {
     const res = await deps.fetchRaw(ref);
     if (!res.ok) throw new Error(res.error);
     if (stopped) return null;
@@ -279,7 +297,13 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     failures.delete(key);
     if (!report.notChecked) deps.onEvent?.({ type: 'checked', key, verdict: report.verdict, ...recapTags(report) });
     drawBanner(key, report);
-    if (s.senderHistory && !report.notChecked) await deps.rememberSender(report).catch(() => {});
+    // Only mail the person opened: a stranger must not become "known" just by landing in the inbox.
+    if (opened && s.senderHistory && !report.notChecked) await deps.rememberSender(report).catch(() => {});
+    await storeVerdict(key, report, thread);
+    return report;
+  }
+
+  async function storeVerdict(key: string, report: Report, thread: string | null) {
     if (thread && !report.notChecked) {
       // Read again just before writing: another tab may have saved verdicts meanwhile.
       const v = await getVerdicts();
@@ -291,14 +315,13 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
         await deps.saveVerdicts(pruneVerdicts({ ...v, [thread]: entry })).catch(() => {});
       }
     }
-    return report;
   }
 
   /** Checks an open email. A failure is shown, retried a few times with growing pauses, then left to "Try again". */
   async function checkOpen(ref: GmailMessageRef, thread: string | null): Promise<Report | null> {
     const key = messageKey(ref);
     try {
-      return await analyzeMessage(ref, thread);
+      return await analyzeMessage(ref, thread, true);
     } catch (e) {
       if (stopped) return null;
       const count = (failures.get(key)?.count ?? 0) + 1;
@@ -326,6 +349,8 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
         score: report.score,
         headline: plain.headline,
         reasons: plain.reasons,
+        action: report.verdict === 'clear' && !report.notChecked ? undefined : plain.action,
+        notChecked: isNotChecked(report),
         label: verdictLabel(report),
         privacy: peekPrivacyLines(report),
         preview: report.previewText,
@@ -397,12 +422,13 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
       // Never shrink or wrap: Gmail clips long subjects, and our chips sit at the start.
       chips.style.cssText = 'display:inline-flex;align-items:center;flex:none;margin-right:6px;vertical-align:middle;white-space:nowrap;';
       if (s.inboxBadges && result.verdict !== 'clear') chips.append(createBadge(doc, result.verdict, result.reasons));
-      if (ref) chips.append(createPeekButton(doc, () => void peek(ref, thread, { name, address })));
+      if (ref) chips.append(createPeekButton(doc, () => void peek(ref, thread, { name, address }), `${name || address}${ref.subject ? `, ${ref.subject}` : ''}`));
       if (!chips.childElementCount) continue;
       // Where Gmail puts its own label chips: the start of the subject, which is never cut off.
       // (Right after the sender name, Gmail's fixed-width column hid them.)
       const host = site.chipHost?.(row, sender) ?? sender.parentElement;
       host?.insertBefore(chips, host.firstChild);
+      for (const c of Array.from(chips.children)) matchPageTheme(c as HTMLElement);
     }
     if (s.scanInbox) void scanUnread(rows);
   }
@@ -410,6 +436,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
   async function scan() {
     if (stopped) return;
     const s = deps.settings();
+    setInPageTextSize(Boolean(s.largeText));
     if (s.gmailBanner || s.clickProtection) {
       let state: GmailState | null = null;
       try {
@@ -438,11 +465,23 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
    */
   function familyChoice(s: ProtectSettings, report: Report | undefined, proceedLabel: string, what: string): Choice {
     if (!s.familyMode) return { proceedLabel };
-    const helper = { name: s.helperName ?? '', email: s.helperEmail ?? '' };
-    const who = helper.name.trim() || 'someone you trust';
-    const ask = validHelper(helper) && report ? { ask: { label: `Ask ${helper.name.trim() || 'my helper'}`, href: askHelperLink(helper, report) } } : {};
+    const who = (s.helperName ?? '').trim();
+    const ask = askChoice(s, report);
     if (report && !familyBlocks(s, report)) return { proceedLabel, ...ask };
-    return { ...ask, note: `Family mode is on, so ${what} is stopped here. Ask ${who} to look first.` };
+    return { ...ask, note: `Family mode is on, so ${what} is stopped here. ${who ? `Ask ${who} to look first${s.helperPhone ? `: ${s.helperPhone}` : ''}.` : 'Show this to someone you trust first. You can add their address in Unmask’s settings.'}` };
+  }
+
+  /** "Ask Sam", when family mode is on and there is someone to ask. */
+  function askChoice(s: ProtectSettings, report: Report | undefined): Pick<DialogOptions, 'ask'> {
+    const helper = { name: s.helperName ?? '', email: s.helperEmail ?? '' };
+    if (!s.familyMode || !report || !validHelper(helper)) return {};
+    let state: GmailState | null = null;
+    try {
+      state = deps.readState();
+    } catch {
+      /* the page is changing */
+    }
+    return { ask: { label: `Ask ${helper.name.trim() || 'my helper'}`, href: askHelperLink(helper, report, site.home?.(doc, state) ?? null) } };
   }
 
   function stopEvent(e: Event) {
@@ -619,6 +658,21 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
   return {
     reports,
     scan,
+    update(ref, report) {
+      const key = messageKey(ref);
+      const had = reports.get(key);
+      if (stopped || !had) return;
+      reports.set(key, report);
+      drawBanner(key, report);
+      const open = (() => { try { return deps.readState().messages.some((m) => messageKey(m) === key); } catch { return false; } })();
+      if (open) void storeVerdict(key, report, site.threadId(doc)).then(() => badgeRows());
+    },
+    /** The protection list changed: earlier verdicts may be wrong now, so check what is on screen again. */
+    recheck() {
+      reports.clear();
+      failures.clear();
+      void scan();
+    },
     inboxStatus: () => ({ rows: site.inboxRows?.(doc).length ?? 0, peekButtons: doc.querySelectorAll(`[${PEEK_ATTR}]`).length, peekEnabled: deps.settings().peekButtons !== false }),
     stop() {
       stopped = true;

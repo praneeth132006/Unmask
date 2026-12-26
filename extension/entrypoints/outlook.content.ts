@@ -5,12 +5,12 @@ import type { FetchRawResponse, OpenPanelRequest } from '../src/lib/messages';
 import { startBridge, type BridgeRuntime } from '../src/lib/gmailBridge';
 import { analyzeInPage } from '../src/lib/remoteAnalyze';
 import { loadHistory, rememberSender } from '../src/lib/historyStore';
-import { loadProtection } from '../src/lib/protectionStore';
+import { loadProtection, PROTECTION_KEY } from '../src/lib/protectionStore';
 import { loadRadar } from '../src/lib/radarStore';
 import { previewLink } from '../src/lib/previewClient';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, type Settings } from '../src/lib/settings';
 import { startProtection } from '../src/lib/gmailProtect';
-import { buildOutlookRaw, OUTLOOK_SITE, readOutlookState } from '../src/lib/outlookDom';
+import { buildOutlookRaw, OUTLOOK_SITE, readOutlookState, reportInOutlook } from '../src/lib/outlookDom';
 import type { StoredVerdict } from '../src/lib/protect';
 
 const VERDICTS_KEY = 'unmask:verdicts';
@@ -32,7 +32,16 @@ export default defineContentScript({
     };
     const readState = () => readOutlookState(document);
 
-    startBridge({ runtime: () => browser.runtime as unknown as BridgeRuntime, doc: document, win: window, readState, fetchRaw, onInvalidated: (cb) => ctx.onInvalidated(cb) });
+    startBridge({
+      runtime: () => browser.runtime as unknown as BridgeRuntime,
+      doc: document,
+      win: window,
+      readState,
+      fetchRaw,
+      reportPhishing: async () => reportInOutlook(document),
+      onReport: (ref, report) => protection.update(ref, report),
+      onInvalidated: (cb) => ctx.onInvalidated(cb),
+    });
 
     let settings: Settings = DEFAULT_SETTINGS;
     const protection = startProtection({
@@ -59,6 +68,7 @@ export default defineContentScript({
         settings = { ...DEFAULT_SETTINGS, ...(changes[SETTINGS_KEY].newValue as Partial<Settings>) };
         void protection.scan();
       }
+      if (area === 'local' && changes[PROTECTION_KEY]) protection.recheck();
     };
     void loadSettings().then((s) => {
       settings = s;
