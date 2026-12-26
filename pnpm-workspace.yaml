@@ -2,3 +2,13 @@ packages:
   - extension
   - backend
   - cli
+
+# Patched versions of packages that others bring in (pnpm 11 and Dependabot read them only here).
+overrides:
+  joi: 18.3.1
+  nodemailer: 10.1.7
+  undici: 8.12.3
+  fast-xml-parser: 5.12.1
+  domutils: 4.1.0
+  css-what: 8.1.0
+  ws: 8.23.4
