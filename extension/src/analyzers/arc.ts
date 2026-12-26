@@ -11,23 +11,33 @@ import type { ArcSet, AuthSummary, Finding } from '../core/types';
 import { parseAuthResults } from './auth';
 import { parseTags, unfold, type RawMessage } from '../lib/rawMessage';
 
+/** RFC 8617 section 4.2.1: a chain has at most 50 sets. */
+const MAX_ARC_SETS = 50;
+
 export function readArcChain(msg: RawMessage): { sets: ArcSet[]; problem: string | null } {
   const byInstance = new Map<number, { seal?: Record<string, string>; ams?: boolean; aar?: string }>();
+  let tooHigh = false;
   const entry = (i: number) => byInstance.get(i) ?? byInstance.set(i, {}).get(i)!;
   for (const h of msg.headers) {
     if (!h.key.startsWith('arc-')) continue;
     const value = unfold(h.rawValue);
     const i = Number(value.match(/(?:^|;)\s*i\s*=\s*(\d+)/)?.[1] ?? NaN);
     if (!Number.isInteger(i) || i < 1) continue;
+    // The number comes from the email. Counting up to it froze the page when it was 999999999999.
+    if (i > MAX_ARC_SETS) {
+      tooHigh = true;
+      continue;
+    }
     if (h.key === 'arc-seal') entry(i).seal = parseTags(value);
     else if (h.key === 'arc-message-signature') entry(i).ams = true;
     else if (h.key === 'arc-authentication-results') entry(i).aar = value.replace(/^\s*i\s*=\s*\d+\s*;/, '');
   }
-  if (!byInstance.size) return { sets: [], problem: null };
+  const overLimit = tooHigh ? `it numbers a step above ${MAX_ARC_SETS}, the most the standard allows` : null;
+  if (!byInstance.size) return { sets: [], problem: overLimit };
 
   const max = Math.max(...byInstance.keys());
   const sets: ArcSet[] = [];
-  let problem: string | null = null;
+  let problem: string | null = overLimit;
   for (let i = 1; i <= max; i++) {
     const e = byInstance.get(i);
     if (!e?.seal || !e.ams || e.aar === undefined) {

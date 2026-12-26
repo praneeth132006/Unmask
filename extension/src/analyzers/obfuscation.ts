@@ -22,12 +22,27 @@ function decodeRef(ref: string): string {
   }
 }
 
+/** The HTML with each tag replaced by a space, in one pass (a regex is slow on thousands of unclosed "<"). */
+function withoutTags(html: string): string {
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<', at);
+    const close = open < 0 ? -1 : html.indexOf('>', open);
+    if (close < 0) break;
+    out.push(html.slice(at, open), ' ');
+    at = close + 1;
+  }
+  out.push(html.slice(at));
+  return out.join('');
+}
+
 /** Words containing three or more letters written as character codes, decoded: "&#112;&#97;&#121;pal" → "paypal". */
 export function encodedWords(html: string): string[] {
   const words: string[] = [];
   // Text between tags only: attribute values are checked separately.
   const units: { ch: string; coded: boolean }[] = [];
-  const textOnly = html.replace(/<[^>]*>/g, ' ');
+  const textOnly = withoutTags(html);
   for (let i = 0; i < textOnly.length; ) {
     const m = /^&#(x[0-9a-f]+|\d+);?/i.exec(textOnly.slice(i, i + 12));
     if (m) {

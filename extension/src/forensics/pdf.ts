@@ -195,6 +195,15 @@ const refNum = (raw: string | null): number | null => {
 
 /* ------------------------------------------------------------ the parser */
 
+/** indexOf for positions that only move forward: a missing word is searched for once, not once per object. */
+function forwardFinder(text: string, needle: string): (from: number) => number {
+  let at = -2;
+  return (from) => {
+    if (at !== -1 && at < from) at = text.indexOf(needle, from);
+    return at;
+  };
+}
+
 interface Parsed {
   objs: Map<number, Obj>;
   trailerText: string;
@@ -206,10 +215,12 @@ async function parseObjects(bytes: Uint8Array, text: string): Promise<{ parsed: 
   const starts: { num: number; gen: number; at: number; bodyStart: number }[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) && starts.length < 30_000) starts.push({ num: Number(m[1]), gen: Number(m[2]), at: m.index, bodyStart: m.index + m[0].length });
+  const findEndObj = forwardFinder(text, 'endobj');
+  const findEndStream = forwardFinder(text, 'endstream');
   for (let i = 0; i < starts.length; i++) {
     const s = starts[i]!;
     const next = starts[i + 1]?.at ?? text.length;
-    let end = text.indexOf('endobj', s.bodyStart);
+    let end = findEndObj(s.bodyStart);
     if (end < 0 || end > next) end = next;
     const body = text.slice(s.bodyStart, end);
     const sm = body.match(/>>\s*stream\r?\n|>>\s*stream\r(?!\n)/);
@@ -219,7 +230,7 @@ async function parseObjects(bytes: Uint8Array, text: string): Promise<{ parsed: 
     }
     const dict = body.slice(0, sm.index + 2);
     const dataStart = s.bodyStart + sm.index + sm[0].length;
-    let dataEnd = text.indexOf('endstream', dataStart);
+    let dataEnd = findEndStream(dataStart);
     const len = Number(getKey(dict, 'Length')?.match(/^\d+$/)?.[0] ?? NaN);
     if (Number.isFinite(len) && dataStart + len <= end + 12 && text.startsWith('endstream', dataStart + len + (text[dataStart + len] === '\r' ? 2 : text[dataStart + len] === '\n' ? 1 : 0))) dataEnd = dataStart + len;
     if (dataEnd < 0) dataEnd = end;

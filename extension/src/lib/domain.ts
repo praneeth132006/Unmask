@@ -51,6 +51,21 @@ export function sameOrg(a: string, b: string): boolean {
   return registrableDomain(a) === registrableDomain(b);
 }
 
+/** Percent-decodes text from an email. Malformed escapes ("100%.png") are left as they are instead of throwing. */
+export function safeDecode(input: string): string {
+  try {
+    return decodeURIComponent(input);
+  } catch {
+    return input.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+  }
+}
+
 export function safeUrl(input: string): URL | null {
   try {
     return new URL(input);

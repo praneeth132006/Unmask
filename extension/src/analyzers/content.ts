@@ -62,6 +62,13 @@ function matches(text: string, patterns: RegExp[]): string[] {
   return [...found];
 }
 
+/** Drops the full stop or comma after a link in a sentence. A loop, because the regex is slow on long runs of dots. */
+function trimPunctuation(url: string): string {
+  let end = Math.min(url.length, 8192);
+  while (end > 0 && '.,;:!?'.includes(url[end - 1]!)) end--;
+  return url.slice(0, end);
+}
+
 /** Very rough colour normalisation for "white text on white background" checks. */
 function normColor(c: string | undefined): string | null {
   if (!c) return null;
@@ -211,7 +218,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   // Plain-text URLs (and URLs only present in the text part).
   const seen = new Set(links.map((l) => l.href));
   for (const m of (email.text ?? '').matchAll(/\bhttps?:\/\/[^\s<>"')\]]+/gi)) {
-    const href = m[0].replace(/[.,;:!?]+$/, '');
+    const href = trimPunctuation(m[0]);
     if (!seen.has(href)) {
       seen.add(href);
       links.push({ href, text: href, source: 'text' });

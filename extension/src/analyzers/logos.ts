@@ -12,7 +12,7 @@ import { BRANDS, brandOwningDomain, brandsMentionedIn, isBrandDomain, senderClai
 import type { ImageDecoder } from './qr';
 import { unwrapUrl } from './links';
 import { detectLookalike } from './lookalike';
-import { registrableDomain, safeUrl } from '../lib/domain';
+import { registrableDomain, safeDecode, safeUrl } from '../lib/domain';
 import { dHash, hamming } from '../lib/dhash';
 import LOGO_HASHES from './logoHashes.json';
 
@@ -37,7 +37,7 @@ export function matchLogo(hash: string, table: Record<string, string[]> = LOGO_H
 }
 
 function words(path: string): string {
-  return decodeURIComponent(path.split('/').pop() ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_.]+/g, ' ');
+  return safeDecode(path.split('/').pop() ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_.]+/g, ' ');
 }
 
 export async function findBrandLogos(email: ParsedEmail, decode?: ImageDecoder): Promise<LogoHit[]> {

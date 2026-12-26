@@ -101,13 +101,23 @@ export function zipEntries(b: Uint8Array, max = 2000): ZipEntry[] {
   return out;
 }
 
+/** All entries of one archive together may unpack to this much, however many times they are read. */
+export const MAX_ARCHIVE_INFLATE = 32 * 1024 * 1024;
+const inflatedSoFar = new WeakMap<Uint8Array, number>();
+
 /** Reads one entry's bytes (stored or deflated). Null when encrypted, unsupported or corrupt. */
 export async function zipRead(b: Uint8Array, e: ZipEntry, limit = MAX_INFLATE): Promise<Uint8Array | null> {
   if (e.encrypted || e.offset + 30 > b.length || u32(b, e.offset) !== 0x04034b50) return null;
   const start = e.offset + 30 + u16(b, e.offset + 26) + u16(b, e.offset + 28);
   const data = b.subarray(start, Math.min(b.length, start + e.compressedSize));
   if (e.method === 0) return data.subarray(0, limit);
-  if (e.method === 8) return inflate(data, 'deflate-raw', limit);
+  if (e.method === 8) {
+    const used = inflatedSoFar.get(b) ?? 0;
+    if (used >= MAX_ARCHIVE_INFLATE) return null;
+    const out = await inflate(data, 'deflate-raw', Math.min(limit, MAX_ARCHIVE_INFLATE - used));
+    inflatedSoFar.set(b, used + (out?.length ?? 0));
+    return out;
+  }
   return null;
 }
 
@@ -117,20 +127,33 @@ export interface PdfStream {
   data: Uint8Array;
 }
 
+/** Longest stream dictionary worth reading; real ones are a few hundred bytes. */
+const MAX_DICT = 16 * 1024;
+
 /** Finds every `stream … endstream` block in a PDF, with the dictionary in front of it. */
 export function pdfStreams(b: Uint8Array, max = 400): PdfStream[] {
   const text = latin1(b, 20_000_000);
   const out: PdfStream[] = [];
-  const re = /stream\r?\n/g;
+  // One pass, remembering the last dictionary end and object start seen. Searching backwards from
+  // every match took ten seconds on a 280 KB file made for the purpose.
+  const re = /(end)?stream\r?\n|>>| obj/g;
+  let dictEnd = -1;
+  let objStart = -1;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) && out.length < max) {
-    const dictEnd = text.lastIndexOf('>>', m.index);
-    const objStart = text.lastIndexOf(' obj', m.index);
-    if (dictEnd < 0 || objStart < 0 || dictEnd < objStart) continue;
-    const dict = text.slice(objStart + 4, dictEnd + 2);
+    if (m[0] === '>>') {
+      dictEnd = m.index;
+      continue;
+    }
+    if (m[0] === ' obj') {
+      objStart = m.index;
+      continue;
+    }
+    if (m[1] || dictEnd < 0 || objStart < 0 || dictEnd < objStart) continue;
+    const dict = text.slice(Math.max(objStart + 4, dictEnd + 2 - MAX_DICT), dictEnd + 2);
     const start = m.index + m[0].length;
     const len = Number(dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1] ?? NaN);
-    let end = Number.isFinite(len) && start + len <= text.length ? start + len : text.indexOf('endstream', start);
+    const end = Number.isFinite(len) && start + len <= text.length ? start + len : text.indexOf('endstream', start);
     if (end < 0) break;
     out.push({ dict, data: b.subarray(start, end) });
     re.lastIndex = end;

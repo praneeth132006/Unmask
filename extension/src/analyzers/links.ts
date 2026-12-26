@@ -1,6 +1,6 @@
 import type { Finding, LinkFlag, LinkInfo, Severity } from '../core/types';
 import type { RawLink } from './content';
-import { hostInfo, registrableDomain, safeUrl, sameOrg } from '../lib/domain';
+import { hostInfo, registrableDomain, safeUrl, sameOrg, safeDecode } from '../lib/domain';
 import { detectLookalike } from './lookalike';
 import { brandOwningDomain, isBrandDomain } from './brands';
 
@@ -61,7 +61,8 @@ export function unwrapUrl(href: string): { url: string; via: string[] } {
       next = q('url');
       name = 'Microsoft Safe Links';
     } else if (host === 'urldefense.proofpoint.com' && q('u')) {
-      next = decodeURIComponent(q('u')!.replace(/-/g, '%').replace(/_/g, '/'));
+      // Only v2 swaps % for - and / for _; v1 carries the plain address.
+      next = u.pathname.startsWith('/v1/') ? q('u') : safeDecode(q('u')!.replace(/-/g, '%').replace(/_/g, '/'));
       name = 'Proofpoint URL Defense';
     } else if (host === 'urldefense.com' && u.pathname.startsWith('/v3/__')) {
       next = u.href.slice(u.href.indexOf('/v3/__') + 6).split('__;')[0] ?? null;
@@ -156,12 +157,8 @@ function tryBase64(token: string): string {
 
 /** An email address hidden in a URL part, plain or base64. */
 export function hiddenEmail(part: string): { address: string; encoded: boolean } | null {
-  let text = part;
-  try {
-    text = decodeURIComponent(part);
-  } catch {
-    /* keep raw */
-  }
+  // Long enough for any real link; the patterns below are slow on very long runs.
+  const text = safeDecode(part.slice(0, 4096));
   const plain = text.match(EMAIL_RE)?.[0];
   if (plain) return { address: plain, encoded: false };
   // Base64 may contain "/", which is also the path separator, so try the whole run and its segments.
@@ -247,6 +244,9 @@ export function inspectLink(raw: RawLink, senderDomain = ''): LinkInfo {
   return { href: raw.href, text: raw.text, resolved, unwrappedVia: via, host, domain, scheme, source: raw.source, origin: raw.origin, flags };
 }
 
+/** More links than any real email; the rest are left unchecked and the report says so. */
+export const MAX_LINKS = 2000;
+
 /** Inspects every link and aggregates flags into one finding per flag type. */
 export function analyzeLinks(rawLinks: RawLink[], senderDomain = ''): { links: LinkInfo[]; findings: Finding[] } {
   const unique = new Map<string, RawLink>();
@@ -255,14 +255,18 @@ export function analyzeLinks(rawLinks: RawLink[], senderDomain = ''): { links: L
     const key = `${l.href}\u0000${l.text}\u0000${l.origin ? `${l.source}:${l.origin}` : ''}`;
     if (!unique.has(key)) unique.set(key, l);
   }
-  const links = [...unique.values()].map((l) => inspectLink(l, senderDomain));
+  const links = [...unique.values()].slice(0, MAX_LINKS).map((l) => inspectLink(l, senderDomain));
 
   const byFlag = new Map<string, LinkFlag[]>();
   const indexesByFlag = new Map<string, number[]>();
   links.forEach((link, i) => {
     for (const f of link.flags) {
-      byFlag.set(f.id, [...(byFlag.get(f.id) ?? []), f]);
-      indexesByFlag.set(f.id, [...new Set([...(indexesByFlag.get(f.id) ?? []), i])]);
+      const sameFlag = byFlag.get(f.id);
+      if (sameFlag) sameFlag.push(f);
+      else byFlag.set(f.id, [f]);
+      const at = indexesByFlag.get(f.id);
+      if (!at) indexesByFlag.set(f.id, [i]);
+      else if (at[at.length - 1] !== i) at.push(i);
     }
   });
 
