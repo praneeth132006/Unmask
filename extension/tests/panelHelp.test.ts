@@ -25,7 +25,7 @@ async function mount(node: Parameters<ReturnType<typeof createRoot>['render']>[0
   });
   return { host, click, type };
 }
-const until = (f: () => void) => vi.waitFor(() => act(async () => f()), 8000);
+const until = (f: () => void) => vi.waitFor(async () => { await act(async () => {}); f(); }, 10_000);
 
 it('knows the country from the browser language, and says nothing for others', () => {
   expect(countryFrom(['en-IN', 'en'])).toBe('IN');
@@ -66,7 +66,7 @@ it('locks the PIN after five wrong tries, and the recovery code opens it', async
   await click('Unlock');
   await until(() => expect(onUnlock).toHaveBeenCalled());
   expect(onReset).toHaveBeenCalled();
-});
+}, 30_000);
 
 it('shows the whole sender address, however long the name is', async () => {
   const long = 'service@paypal.com.account-verify.secure-login-center.example-host.top';

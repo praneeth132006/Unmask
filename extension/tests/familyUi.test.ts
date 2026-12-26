@@ -20,6 +20,8 @@ async function render(el: ReturnType<typeof createElement>) {
   return { host, root };
 }
 const flush = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+/** The PIN check is slow on purpose, so wait for what it shows. */
+const shows = (host: HTMLElement, text: string) => vi.waitFor(async () => { await flush(); expect(host.textContent).toContain(text); }, 10_000);
 
 it('locks Settings behind the PIN in family mode', async () => {
   const settings = { ...DEFAULT_SETTINGS, familyMode: true, helperName: 'Sam', helperEmail: 'sam@example.org', familyPinSalt: 'ab', familyPinHash: await hashPin('2580', 'ab') };
@@ -31,14 +33,13 @@ it('locks Settings behind the PIN in family mode', async () => {
   await type('1111');
   await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Unlock')!.click());
   await flush();
-  expect(host.textContent).toContain('That PIN isn’t right.');
+  await shows(host, 'That PIN isn’t right.');
   await type('2580');
   await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Unlock')!.click());
-  await flush();
-  expect(host.textContent).toContain('Protection inside your mailbox');
+  await shows(host, 'Protection inside your mailbox');
   expect(host.textContent).toContain('Settings are locked with a PIN');
   act(() => root.unmount());
-});
+}, 30_000);
 
 it('turning family mode on also turns on plain words', async () => {
   const saved: (typeof DEFAULT_SETTINGS)[] = [];

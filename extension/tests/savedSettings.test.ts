@@ -53,7 +53,8 @@ describe('remembering a sender', () => {
     const { host, click } = await show(CLEAN, { ...DEFAULT_SETTINGS, familyMode: true, familyPinSalt: 's', familyPinHash: await hashPin('1234', 's') });
     await click('This is really');
     await click('Yes, remember');
-    await vi.waitFor(() => act(async () => expect(host.textContent).toContain('PIN isn’t right')), 5000);
+    // The PIN check is slow on purpose; act() must finish before the expectation, or a failed one drops the update.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('PIN isn’t right'); }, 10_000);
     expect((await loadOwnProtection()).contacts).toEqual([]);
     await updateProtection((l) => ({ ...l, contacts: [{ name: 'Tom Hill', addresses: ['tom.hill@outlook.com'] }] }));
     const other = await show(CLEAN);
