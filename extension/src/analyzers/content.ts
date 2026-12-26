@@ -52,6 +52,7 @@ const MONEY = [
   /\b(you have|you've) (won|been selected)\b/i,
   /\b(unclaimed|claim your) (refund|prize|reward|funds)\b/i,
   /\btax refund\b/i,
+  /\b(?:free (?:spins?|chips?|bets?)|no[ -]deposit (?:bonus|needed|required)|welcome (?:bonus|pack)|casino (?:bonus|rewards?)|deposit bonus)\b/i,
 ];
 
 function matches(text: string, patterns: RegExp[]): string[] {
@@ -252,6 +253,12 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   const money = matches(haystack, MONEY);
   if (money.length) {
     findings.push({ id: 'money-lure', category: 'content', severity: 'low', points: 8, title: 'Mentions money, prizes or payments', target: { kind: 'text', phrases: money }, detail: `Found ${money.slice(0, 3).map((u) => `"${u}"`).join(', ')}.` });
+  }
+
+  // A long run of random characters is there to make every copy look different to spam filters.
+  const filler = email.html ? visibleText.slice(0, 4000).match(/(?:^|\s)([A-Za-z0-9]{80,})(?=\s|$)/)?.[1] : undefined;
+  if (filler && /[a-z]/.test(filler) && /[A-Z]/.test(filler) && /\d/.test(filler) && !/^(.)\1+$/.test(filler)) {
+    findings.push({ id: 'random-filler', category: 'content', severity: 'medium', points: 10, title: 'Contains a long block of random characters', detail: `“${filler.slice(0, 24)}…” means nothing. Senders of bulk scams add text like this so each copy looks different to spam filters.`, plain: 'It has gibberish added to slip past spam filters.' });
   }
 
   return { findings, hidden, annotatedHtml, links, visibleText };
