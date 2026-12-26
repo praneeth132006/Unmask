@@ -6,7 +6,7 @@ Unmask analyzes untrusted, often malicious, email. Security reports are very wel
 
 | Version | Supported |
 |---|---|
-| Latest release (0.2.x) | ✅ |
+| The latest release only | ✅ |
 | Older releases | ❌ Please update first |
 
 ## Reporting a vulnerability

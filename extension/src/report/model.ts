@@ -127,7 +127,7 @@ function techniques(report: Report): Technique[] {
   const kinds = new Set(hypotheses(report).map((h) => h.kind));
   const files = report.attachments.filter((a) => !a.inline);
   if (files.some((a) => a.flags.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high))) add('T1566.001', 'Attachment with high-risk characteristics');
-  if (kinds.has('credential-phishing')) { add('T1566.002', 'Link or form built to collect sign-in details'); add('T1598.003', 'Credential harvesting lure'); add('T1078', 'Possible use of stolen credentials after a successful lure'); }
+  if (kinds.has('credential-phishing')) { add('T1566.002', 'Link or form built to collect sign-in details'); add('T1598.003', 'Credential harvesting lure'); }
   if (kinds.has('malware')) add('T1204.002', 'Lure to open or run a harmful file');
   if (report.links.some((l) => l.flags.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high))) add('T1204.001', 'High-risk link in the message');
   if (kinds.has('impersonation')) add('T1656', 'Pretends to be a trusted person or company');
@@ -233,9 +233,18 @@ const BUSINESS_RISK: Record<AttackKind, { risk: string; impact: string; level: '
   replay: { risk: 'Genuine email re-sent by an attacker', impact: 'A real, signed email is re-sent so it passes checks, which makes it look trustworthy.', level: 'Medium' },
 };
 
+/** One strong sign is one strong sign: the report says how many kinds of evidence there really are. */
+function highConfidence(report: Report): string {
+  const strong = report.findings.filter((f) => f.points > 0 && SEVERITY_RANK[f.severity] >= SEVERITY_RANK.high);
+  const kinds = new Set(strong.map((f) => f.category)).size;
+  if (kinds > 1) return `High. Strong signs from ${kinds} different kinds of check agree.`;
+  if (strong.length) return `High, resting mainly on one kind of evidence: ${strong[0]!.title}. Check that point first.`;
+  return 'Medium to high. No single sign is strong, but many smaller ones add up.';
+}
+
 function confidenceText(report: Report): string {
   if (isNotChecked(report)) return `None. ${report.notChecked} Nothing in this report says the email is safe.`;
-  if (report.verdict === 'high') return 'High. Several independent signals agree, so this conclusion is strong.';
+  if (report.verdict === 'high') return highConfidence(report);
   if (report.verdict === 'suspicious') return 'Medium. The signs are concerning but not conclusive, so the sender should be checked another way.';
   return 'Moderate. Nothing serious was found, but no check can prove an email is safe.';
 }

@@ -250,5 +250,5 @@ export function urlReportPage(service: 'google' | 'phishtank' | 'netcraft', url:
 }
 
 export function safeFileName(s: string): string {
-  return (s.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'email').toLowerCase();
+  return (Array.from(s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '_').replace(/^[_.]+|[_.]+$/g, '')).slice(0, 60).join('') || 'email').toLowerCase();
 }

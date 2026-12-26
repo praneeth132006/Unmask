@@ -101,7 +101,7 @@ export function parseBazaar(j: Record<string, unknown>, permalink: string): Inte
 
 /** Turns lookup results into scored findings, like the VirusTotal helper does. */
 export function intelFindings(id: string, subject: string, hit: IntelHit, category: Finding['category']): Finding[] {
-  if (hit.verdict === 'malicious') return [{ id, category, severity: 'critical', points: 40, title: `${hit.source}: ${subject} is known malware`, detail: hit.summary }];
+  if (hit.verdict === 'malicious') return [{ id, category, severity: 'critical', points: 40, title: `${hit.source}: ${subject} ${hit.source === 'PhishTank' ? 'is a confirmed phishing page' : 'is known malware'}`, detail: hit.summary }];
   if (hit.verdict === 'suspicious') return [{ id, category, severity: 'high', points: 20, title: `${hit.source}: ${subject} looks suspicious`, detail: hit.summary }];
   if (!hit.found) return [{ id, category, severity: 'info', points: 0, title: `${hit.source} has no record of ${subject}`, detail: hit.summary }];
   return [{ id, category, severity: 'info', points: 0, title: `${hit.source}: no threat found for ${subject}`, detail: 'Clean results do not prove a file is safe.' }];
@@ -114,6 +114,7 @@ export async function lookupUrlhaus(authKey: string, url: string): Promise<Intel
   if (!authKey) throw new Error('Add your free abuse.ch Auth-Key in Settings first.');
   const res = await fetch(URLHAUS, { method: 'POST', headers: { 'Auth-Key': authKey, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ url }).toString() });
   if (res.status === 401 || res.status === 403) throw new Error('abuse.ch rejected the Auth-Key.');
+  if (res.status === 429) throw new Error('URLhaus is busy or you reached its limit. Try again in a few minutes.');
   if (!res.ok) throw new Error(`URLhaus returned HTTP ${res.status}`);
   return parseUrlhaus((await res.json().catch(() => ({}))) as Record<string, unknown>, url);
 }
@@ -155,7 +156,9 @@ export async function lookupPhishTank(url: string): Promise<IntelHit> {
 const truthy = (v: unknown) => v === true || v === 'true' || v === 'y' || v === 'yes' || v === 1;
 
 export function parsePhishTank(j: Record<string, unknown>): IntelHit {
-  const r = (j.results ?? {}) as Record<string, unknown>;
+  // An error page is not an answer: "no record" may only be said when the service said so.
+  if (!j.results || typeof j.results !== 'object' || !('in_database' in j.results)) throw new Error('PhishTank sent something other than an answer. Try again later.');
+  const r = j.results as Record<string, unknown>;
   const permalink = str(r.phish_detail_url) || str(r.phish_detail_page) || 'https://phishtank.org/';
   if (!truthy(r.in_database)) return { source: 'PhishTank', found: false, verdict: 'unknown', summary: 'PhishTank has no record of this link. Unknown is not the same as safe.', details: {}, permalink };
   const verified = truthy(r.verified);
