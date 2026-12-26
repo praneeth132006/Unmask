@@ -19,6 +19,34 @@ function assertNoNoncharacters(dir: string): void {
   }
 }
 
+/** The only sites a published build may reach without asking. Keep in step with PERMISSIONS.md. */
+const HOST_PERMISSIONS = [
+  'https://mail.google.com/*',
+  // "Download original" can redirect to Google's content host.
+  'https://*.googleusercontent.com/*',
+  'https://www.virustotal.com/*',
+  'https://urlscan.io/*',
+  // Domain intelligence: certificate history and mail DNS records (only domain names are sent).
+  'https://crt.sh/*',
+  'https://dns.google/*',
+];
+
+/**
+ * WXT adds the sites of every run-time content script to host_permissions.
+ * The sign-in guard's are "every website", which must stay optional: asked for
+ * only when the user turns that guard on. Take them out, and fail the build
+ * if anything else undocumented gets in.
+ */
+function keepHostPermissionsMinimal(generated: unknown): void {
+  const manifest = generated as { host_permissions?: string[] };
+  const hosts = (manifest.host_permissions ?? []).filter((h) => h !== 'https://*/*' && h !== 'http://*/*');
+  if (!process.env.UNMASK_E2E) {
+    const extra = hosts.filter((h) => !HOST_PERMISSIONS.includes(h));
+    if (extra.length) throw new Error(`Undocumented host permissions in the manifest: ${extra.join(', ')}`);
+  }
+  manifest.host_permissions = hosts;
+}
+
 export default defineConfig({
   srcDir: '.',
   // Visible folder at the repo root: load UNMASK/build/unmask-chrome via "Load unpacked".
@@ -33,6 +61,7 @@ export default defineConfig({
     // Safari has no side panel and no offscreen documents. Its background runs as a
     // non-persistent page, which has the DOM parser the analysis needs.
     'build:manifestGenerated': (wxt, manifest) => {
+      keepHostPermissionsMinimal(manifest);
       if (wxt.config.browser !== 'safari') return;
       manifest.permissions = (manifest.permissions ?? []).filter((p) => p !== 'sidePanel' && p !== 'offscreen');
       delete (manifest as { side_panel?: unknown }).side_panel;
@@ -57,14 +86,7 @@ export default defineConfig({
     // Asked for only when the user turns on "Warn on fake sign-in pages on any website".
     optional_permissions: ['scripting'],
     host_permissions: [
-      'https://mail.google.com/*',
-      // "Download original" can redirect to Google's content host.
-      'https://*.googleusercontent.com/*',
-      'https://www.virustotal.com/*',
-      'https://urlscan.io/*',
-      // Domain intelligence: certificate history and mail DNS records (only domain names are sent).
-      'https://crt.sh/*',
-      'https://dns.google/*',
+      ...HOST_PERMISSIONS,
       ...(process.env.UNMASK_E2E
         ? [
             '*://*.unmask-e2e.test/*',
