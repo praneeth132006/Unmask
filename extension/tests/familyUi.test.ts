@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const store: Record<string, unknown> = {};
-vi.mock('wxt/browser', () => ({ browser: { storage: { local: { get: async (k: string) => (k in store ? { [k]: store[k] } : {}), set: async (o: Record<string, unknown>) => void Object.assign(store, o), remove: async () => {} } }, runtime: { getManifest: () => ({ version: '0' }) }, permissions: { contains: async () => false } } }));
+vi.mock('wxt/browser', () => ({ browser: { storage: { local: { get: async (k: string) => (k in store ? { [k]: store[k] } : {}), set: async (o: Record<string, unknown>) => void Object.assign(store, o), remove: async () => {} }, onChanged: { addListener: () => {}, removeListener: () => {} } }, runtime: { getManifest: () => ({ version: '0' }) }, permissions: { contains: async () => false } } }));
 const { SettingsPanel } = await import('../src/ui/components/SettingsPanel');
 const { AskHelperCard } = await import('../src/ui/components/FamilyCards');
 const { DEFAULT_SETTINGS } = await import('../src/lib/settings');

@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { exclusive } from './settings';
 import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, type ProtectionList } from '../analyzers/protection';
 
 export const PROTECTION_KEY = 'unmask:protection';
@@ -38,6 +39,19 @@ export async function saveProtection(list: ProtectionList): Promise<ProtectionLi
   const clean = sanitizeProtection(list);
   await browser.storage.local.set({ [PROTECTION_KEY]: clean });
   return clean;
+}
+
+/** Changes the stored list as it is now, not a copy an open panel loaded earlier. */
+export async function updateProtection(change: (list: ProtectionList) => ProtectionList): Promise<ProtectionList> {
+  return exclusive(PROTECTION_KEY, async () => saveProtection(change(await loadOwnProtection())));
+}
+
+export function onProtectionChanged(fn: () => void): () => void {
+  const listener = (changes: Record<string, unknown>, area: string) => {
+    if (area === 'local' && PROTECTION_KEY in changes) fn();
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => browser.storage.onChanged.removeListener(listener);
 }
 
 export function isEmptyProtection(l: ProtectionList): boolean {

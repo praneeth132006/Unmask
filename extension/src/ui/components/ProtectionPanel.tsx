@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, suggestTrusted, type ProtectionList } from '../../analyzers/protection';
 import { EMPTY_HISTORY, type SenderHistory } from '../../analyzers/history';
 import { loadHistory } from '../../lib/historyStore';
-import { isEmptyProtection, loadManagedProtection, loadOwnProtection, saveProtection } from '../../lib/protectionStore';
+import { isEmptyProtection, loadManagedProtection, loadOwnProtection, onProtectionChanged, updateProtection } from '../../lib/protectionStore';
 import { Button, Card, SectionTitle } from './ui';
 import { Icon } from './Icon';
 
@@ -66,12 +66,13 @@ export function ProtectionPanel() {
     void loadOwnProtection().then(setList);
     void loadManagedProtection().then(setManaged);
     void loadHistory().then(setHistory);
+    return onProtectionChanged(() => void loadOwnProtection().then(setList));
   }, []);
 
   const suggestions = suggestTrusted(history, mergeProtection(list, managed));
-  const trust = (addresses: string[]) => void update(sanitizeProtection({ ...list, trusted: [...list.trusted, ...addresses] }));
+  const trust = (addresses: string[]) => void update((l) => sanitizeProtection({ ...l, trusted: [...l.trusted, ...addresses] }));
 
-  const update = async (next: ProtectionList) => setList(await saveProtection(next));
+  const update = async (change: (l: ProtectionList) => ProtectionList) => setList(await updateProtection(change));
 
   const exportFile = () => {
     const blob = new Blob([JSON.stringify({ ...list, exportedBy: 'Unmask' }, null, 2)], { type: 'application/json' });
@@ -101,7 +102,7 @@ export function ProtectionPanel() {
       const incoming = sanitizeProtection(JSON.parse(await file.text()));
       const total = incoming.brands.length + incoming.contacts.length + incoming.trusted.length;
       if (!total) throw new Error('empty');
-      await update(mergeProtection(list, incoming));
+      await update((l) => mergeProtection(l, incoming));
       setNote(`Added ${incoming.label ? `“${incoming.label}”: ` : ''}${incoming.brands.length} brands, ${incoming.contacts.length} people, ${incoming.trusted.length} trusted senders. Nothing already on your list was removed.`);
     } catch {
       setNote('That file isn’t an Unmask protection list.');
@@ -141,15 +142,15 @@ export function ProtectionPanel() {
           <p className="text-[11px] text-[var(--text-3)]">Your bank, your phone company, your employer’s payroll. Add their real website or email domains.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.brands.map((b, i) => (
-              <Row key={b.name + i} title={b.name} sub={b.domains.join(', ')} onRemove={() => void update({ ...list, brands: list.brands.filter((_, j) => j !== i) })} />
+              <Row key={b.name + i} title={b.name} sub={b.domains.join(', ')} onRemove={() => void update((l) => ({ ...l, brands: l.brands.filter((x) => x.name !== b.name) }))} />
             ))}
           </ul>
           <AddPair
             namePlaceholder="Name, e.g. HDFC Bank"
             valuePlaceholder="Domains, e.g. hdfcbank.com"
             onAdd={(name, domains) => {
-              const next = sanitizeProtection({ ...list, brands: [...list.brands, { name, domains }] });
-              if (next.brands.length === list.brands.length) return 'Add at least one domain like hdfcbank.com.';
+              const next = (l: ProtectionList) => sanitizeProtection({ ...l, brands: [...l.brands, { name, domains }] });
+              if (next(list).brands.length === list.brands.length) return 'Add at least one domain like hdfcbank.com.';
               void update(next);
               return null;
             }}
@@ -161,15 +162,15 @@ export function ProtectionPanel() {
           <p className="text-[11px] text-[var(--text-3)]">Your boss, your accountant, a parent. Add every address they really write from.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.contacts.map((c, i) => (
-              <Row key={c.name + i} title={c.name} sub={c.addresses.join(', ')} onRemove={() => void update({ ...list, contacts: list.contacts.filter((_, j) => j !== i) })} />
+              <Row key={c.name + i} title={c.name} sub={c.addresses.join(', ')} onRemove={() => void update((l) => ({ ...l, contacts: l.contacts.filter((x) => x.name !== c.name) }))} />
             ))}
           </ul>
           <AddPair
             namePlaceholder="Name as it appears, e.g. Rahul Sharma"
             valuePlaceholder="Their real email address(es)"
             onAdd={(name, addresses) => {
-              const next = sanitizeProtection({ ...list, contacts: [...list.contacts, { name, addresses }] });
-              if (next.contacts.length === list.contacts.length) return 'Add a valid email address.';
+              const next = (l: ProtectionList) => sanitizeProtection({ ...l, contacts: [...l.contacts, { name, addresses }] });
+              if (next(list).contacts.length === list.contacts.length) return 'Add a valid email address.';
               void update(next);
               return null;
             }}
@@ -181,14 +182,14 @@ export function ProtectionPanel() {
           <p className="text-[11px] text-[var(--text-3)]">Addresses or whole domains you trust. Their verified emails are marked trusted; fakes using their address are flagged.</p>
           <ul className="divide-y divide-[var(--border)]">
             {list.trusted.map((t, i) => (
-              <Row key={t} title={t} sub={t.includes('@') ? 'this address' : 'everyone at this domain'} onRemove={() => void update({ ...list, trusted: list.trusted.filter((_, j) => j !== i) })} />
+              <Row key={t} title={t} sub={t.includes('@') ? 'this address' : 'everyone at this domain'} onRemove={() => void update((l) => ({ ...l, trusted: l.trusted.filter((x) => x !== t) }))} />
             ))}
           </ul>
           <form
             className="mt-1.5 flex gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
-              void update(sanitizeProtection({ ...list, trusted: [...list.trusted, ...split(trustedValue)] }));
+              void update((l) => sanitizeProtection({ ...l, trusted: [...l.trusted, ...split(trustedValue)] }));
               setTrustedValue('');
             }}
           >

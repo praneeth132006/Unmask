@@ -3,7 +3,7 @@ import { requestLoginGuard } from '../../lib/loginGuardSetup';
 import { FamilySettings, SettingsLock } from './FamilySettings';
 import { browser } from 'wxt/browser';
 import { useEffect, useState, type ReactNode } from 'react';
-import { saveSettings, type Settings } from '../../lib/settings';
+import { patchSettings, type Settings } from '../../lib/settings';
 import { clearHistory, historySize, loadHistory } from '../../lib/historyStore';
 import { Button, Card, SectionTitle } from './ui';
 import { Icon } from './Icon';
@@ -36,9 +36,7 @@ function ServiceRow({ service, settings, onChange }: { service: Service; setting
             <Button
               variant="ghost"
               onClick={async () => {
-                const next = { ...settings, [info.field]: '' };
-                await saveSettings(next);
-                onChange(next);
+                onChange(await patchSettings({ [info.field]: '' }));
               }}
             >
               Remove
@@ -105,9 +103,7 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
   const [advanced, setAdvanced] = useState(Boolean(settings.backendUrl));
   const [unlocked, setUnlocked] = useState(false);
   const update = async (patch: Partial<Settings>) => {
-    const next = { ...settings, ...patch };
-    await saveSettings(next);
-    onSaved(next);
+    onSaved(await patchSettings(patch));
   };
   const header = (
     <div className="mb-3 flex items-center gap-1">

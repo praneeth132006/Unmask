@@ -21,7 +21,7 @@ import { loadHistory, rememberSender } from '../lib/historyStore';
 import { loadProtection } from '../lib/protectionStore';
 import { loadRadar } from '../lib/radarStore';
 import { decodeImageInBrowser } from '../lib/imageDecode';
-import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings, type Theme } from '../lib/settings';
+import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, patchSettings, type Settings, type Theme } from '../lib/settings';
 import type { HighlightTarget } from '../lib/highlight';
 import { brandOwningDomain, FREE_MAIL_DOMAINS } from '../analyzers/brands';
 import { GmailFetchError, messageKey, useGmail } from './useGmail';
@@ -81,15 +81,16 @@ export function App() {
 
   useEffect(() => {
     void loadSettings().then(setSettings);
+    return onSettingsChanged(setSettings);
   }, []);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   useEffect(() => applyTextSize(settings.largeText), [settings.largeText]);
 
   const cycleTheme = () => {
     const order: Theme[] = ['system', 'light', 'dark'];
-    const next = { ...settings, theme: order[(order.indexOf(settings.theme) + 1) % order.length]! };
-    setSettings(next);
-    void saveSettings(next);
+    const theme = order[(order.indexOf(settings.theme) + 1) % order.length]!;
+    setSettings({ ...settings, theme });
+    void patchSettings({ theme });
   };
 
   /** Merge findings from online checks, ignoring results that arrive after the user moved on. */
@@ -193,20 +194,23 @@ export function App() {
       }
       try {
         // Emails opened from files may be samples from anywhere: compare them with the history, but never learn from them.
-        const history = settings.senderHistory ? await loadHistory() : undefined;
+        // Read the settings again: the panel may have opened before they loaded, and a lookup that is off must stay off.
+        const now = await loadSettings();
+        const history = now.senderHistory ? await loadHistory() : undefined;
         const source = cached?.raw ?? (await load());
         const r = cached?.report ?? (await analyzeRawEmail(source, { history, protection: await loadProtection(), radar: await loadRadar(), decodeImage: decodeImageInBrowser }));
         if (run !== runId.current) return;
         if (cacheKey) cache.current.set(cacheKey, { report: r, raw: source });
         setRaw(source);
-        if (settings.senderHistory && src.kind !== 'file' && !cached) void rememberSender(r);
+        if (now.senderHistory && !r.notChecked && src.kind !== 'file' && !cached) void rememberSender(r);
         setReport(r);
-        if (settings.autoDomainAge) void checkDomainAge(r, run);
-        if (settings.domainIntel) {
+        if (r.notChecked) return;
+        if (now.autoDomainAge) void checkDomainAge(r, run);
+        if (now.domainIntel) {
           void checkIntel(r, run);
           void checkDkim(source, run);
         }
-        if (settings.ipIntel) void checkSenderIp(r, run);
+        if (now.ipIntel) void checkSenderIp(r, run);
       } catch (e) {
         if (run === runId.current) {
           setError({ message: e instanceof Error ? e.message : String(e), details: e instanceof GmailFetchError ? e.details : [] });
@@ -215,7 +219,7 @@ export function App() {
         if (run === runId.current) setLoading(false);
       }
     },
-    [settings.autoDomainAge, settings.senderHistory, settings.domainIntel, settings.ipIntel, checkDomainAge, checkIntel, checkDkim, checkSenderIp],
+    [checkDomainAge, checkIntel, checkDkim, checkSenderIp],
   );
 
   // "Read it safely" from a Peek card in Gmail: show that message without it being opened there.
@@ -607,7 +611,7 @@ export function App() {
                       onReportInGmail={currentMessage && gmail.app === 'gmail' ? () => gmail.reportPhishing(currentMessage) : undefined}
                     />
                   )}
-                  {tab === 'sender' && <SenderTab report={report} domainAge={domainAge} intel={intel} onCheckIntel={() => void checkIntel(report, runId.current)} onCheckAge={() => void checkDomainAge(report, runId.current)} onHoverSender={(on) => highlight(on ? { kind: 'sender' } : null)} />}
+                  {tab === 'sender' && <SenderTab report={report} settings={settings} domainAge={domainAge} intel={intel} onCheckIntel={() => void checkIntel(report, runId.current)} onCheckAge={() => void checkDomainAge(report, runId.current)} onHoverSender={(on) => highlight(on ? { kind: 'sender' } : null)} />}
                   {tab === 'links' && (
                     <LinksTab
                       report={report}

@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { sanitizeProtection } from '../../analyzers/protection';
-import { loadOwnProtection, saveProtection } from '../../lib/protectionStore';
+import { loadOwnProtection, updateProtection } from '../../lib/protectionStore';
+import { pinMatches } from '../../lib/family';
+import { DEFAULT_SETTINGS, type Settings } from '../../lib/settings';
 import type { AuthResult, Report } from '../../core/types';
 import type { DomainAge } from '../../integrations/rdap';
 import type { DomainIntel } from '../../integrations/domainIntel';
@@ -37,6 +39,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export function SenderTab({
   report,
+  settings = DEFAULT_SETTINGS,
   domainAge,
   intel,
   onCheckIntel,
@@ -44,6 +47,7 @@ export function SenderTab({
   onHoverSender,
 }: {
   report: Report;
+  settings?: Settings;
   domainAge: Async<DomainAge> | undefined;
   intel?: Async<DomainIntel>;
   onCheckIntel?: () => void;
@@ -144,7 +148,7 @@ export function SenderTab({
         )}
       </Card>
 
-      {from?.address && <ProtectButtons name={from.name} address={from.address} verified={auth.dmarc === 'pass'} />}
+      {from?.address && <ProtectButtons key={from.address} report={report} settings={settings} />}
 
       {senderFindings.length > 0 && (
         <>
@@ -189,32 +193,81 @@ export function SenderTab({
   );
 }
 
-/** One-click additions to the protection list from the email being viewed. */
-function ProtectButtons({ name, address, verified }: { name: string; address: string; verified: boolean }) {
-  const [note, setNote] = useState<string | null>(null);
+/** Findings that say the sender may not be who they claim: never offer to remember such an address as the real one. */
+const DOUBTED = /^(?:sender-lookalike|brand-impersonation|display-name-email|freemail-org|contact-impersonation|history-brand-mismatch|protected-|trusted-spoof|dmarc-fail|webmail-forged|multiple-from|disguised-from|auth-results-forged)/;
+
+/** Adds this sender to the protection list, after showing exactly which address will be remembered. */
+function ProtectButtons({ report, settings }: { report: Report; settings: Settings }) {
+  const { name, address } = report.email.from!;
+  const verified = report.auth.dmarc === 'pass';
+  const locked = settings.familyMode && !!settings.familyPinHash;
+  const [asking, setAsking] = useState<'trusted' | 'contact' | null>(null);
+  const [pin, setPin] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [done, setDone] = useState<{ note: string; undo: () => Promise<unknown> } | null>(null);
+
+  if (report.verdict !== 'clear' || report.notChecked || report.findings.some((f) => f.points > 0 && DOUBTED.test(f.id))) {
+    return <p className="mt-2 text-[11px] text-[var(--text-3)]">You can’t trust or protect a sender from an email with warnings: that would save a possible scammer’s address as the real one. To add the real person or company, use Settings → Your protection list.</p>;
+  }
+
+  const same = (n: string) => n.trim().toLowerCase() === name.trim().toLowerCase();
   const add = async (kind: 'trusted' | 'contact') => {
-    const list = await loadOwnProtection();
-    const next =
-      kind === 'trusted'
-        ? sanitizeProtection({ ...list, trusted: [...list.trusted, address] })
-        : sanitizeProtection({ ...list, contacts: [...list.contacts.filter((c) => c.name.toLowerCase() !== name.toLowerCase()), { name, addresses: [...(list.contacts.find((c) => c.name.toLowerCase() === name.toLowerCase())?.addresses ?? []), address] }] });
-    await saveProtection(next);
-    setNote(kind === 'trusted' ? `${address} is now trusted. Emails that fake this address will be flagged.` : `Protected: any email calling itself “${name}” from another address will get a red warning.`);
+    if (locked && !(await pinMatches(pin, settings.familyPinSalt, settings.familyPinHash))) {
+      setProblem('That PIN isn’t right.');
+      return;
+    }
+    const before = await loadOwnProtection();
+    if (kind === 'contact' && before.contacts.some((c) => same(c.name) && !c.addresses.includes(address.toLowerCase()))) {
+      setProblem(`${name} is already on your list with another address. If this one is real too, add it in Settings → Your protection list.`);
+      return;
+    }
+    const has = kind === 'trusted' ? before.trusted.includes(address.toLowerCase()) : before.contacts.some((c) => same(c.name));
+    await updateProtection((l) => sanitizeProtection(kind === 'trusted' ? { ...l, trusted: [...l.trusted, address] } : { ...l, contacts: [...l.contacts.filter((c) => !same(c.name)), ...(has ? l.contacts.filter((c) => same(c.name)) : [{ name, addresses: [address] }])] }));
+    setAsking(null);
+    setDone({
+      note: kind === 'trusted' ? `${address} is now trusted. Doubts about who sent it are dropped when the email is verified; bad links, risky files and changed bank details still warn.` : `Saved: ${name} writes from ${address}. Anyone else using that name gets a red warning.`,
+      undo: () => updateProtection((l) => (has ? l : sanitizeProtection(kind === 'trusted' ? { ...l, trusted: l.trusted.filter((t) => t !== address.toLowerCase()) } : { ...l, contacts: l.contacts.filter((c) => !same(c.name)) }))),
+    });
   };
-  return (
-    <div className="mt-2">
-      <div className="flex flex-wrap gap-1.5">
-        <Button onClick={() => void add('trusted')} title={verified ? '' : 'This email is not verified; only trust addresses you know are real'}>
-          <Icon name="shield" className="h-3.5 w-3.5" /> Trust this sender
-        </Button>
-        {name && (
-          <Button onClick={() => void add('contact')}>
-            <Icon name="key" className="h-3.5 w-3.5" /> Protect “{name.length > 22 ? `${name.slice(0, 22)}…` : name}”
-          </Button>
+
+  if (done) {
+    return (
+      <p className="mt-2 text-[11px] text-[var(--good)]" role="status">
+        {done.note}{' '}
+        <button type="button" className="font-medium underline" onClick={() => void done.undo().then(() => setDone(null))}>
+          Undo
+        </button>
+      </p>
+    );
+  }
+  if (asking) {
+    return (
+      <div className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-xs">
+        <p>
+          Is <strong className="break-all font-mono">{address}</strong> really {asking === 'contact' ? `${name}’s address` : 'someone you know'}? Unmask will remember it as the real one.
+        </p>
+        {!verified && <p className="mt-1 text-[11px] text-[var(--warn)]">This email isn’t verified, so check the address letter by letter.</p>}
+        {locked && (
+          <input type="password" inputMode="numeric" autoComplete="off" aria-label="Family PIN" placeholder="Family PIN" value={pin} onChange={(e) => setPin(e.target.value)} className="mt-2 w-32 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1" />
         )}
+        {problem && <p className="mt-1.5 text-[11px] text-[var(--bad)]" role="alert">{problem}</p>}
+        <div className="mt-2 flex gap-1.5">
+          <Button variant="primary" onClick={() => void add(asking)}>Yes, remember it</Button>
+          <Button variant="ghost" onClick={() => { setAsking(null); setProblem(null); }}>Cancel</Button>
+        </div>
       </div>
-      {!verified && <p className="mt-1 text-[11px] text-[var(--text-3)]">Only do this for an email you know is genuine: this one isn’t verified.</p>}
-      {note && <p className="mt-1 text-[11px] text-[var(--good)]">{note}</p>}
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <Button onClick={() => setAsking('trusted')}>
+        <Icon name="shield" className="h-3.5 w-3.5" /> Trust this address
+      </Button>
+      {name && (
+        <Button onClick={() => setAsking('contact')}>
+          <Icon name="key" className="h-3.5 w-3.5" /> This is really “{name.length > 22 ? `${name.slice(0, 22)}…` : name}”
+        </Button>
+      )}
     </div>
   );
 }

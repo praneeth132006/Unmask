@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { saveSettings, type Settings } from '../../lib/settings';
+import { patchSettings, type Settings } from '../../lib/settings';
 import { testAbuseChKey, testBackend, testHybridKey, testUrlscanKey, testVirusTotalKey, type KeyTestResult } from '../../integrations/keyTest';
 import { ABUSE_CH_ORIGINS, HYBRID_ORIGINS, ensureOrigins } from '../../integrations/intel';
 import { Button, Spinner } from './ui';
@@ -127,9 +127,7 @@ export function ServiceSetup({
     setState({ status: 'done', result });
     if (result.ok) {
       const clean = service === 'backend' ? v.trim().replace(/\/+$/, '') : v.trim();
-      const next = { ...settings, [info.field]: clean };
-      await saveSettings(next);
-      onSaved(next);
+      onSaved(await patchSettings({ [info.field]: clean }));
     }
   };
 

@@ -151,8 +151,33 @@ export async function loadSettings(): Promise<Settings> {
   return settings;
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-  await browser.storage.local.set({
-    [KEY]: { ...settings, backendUrl: settings.backendUrl.trim().replace(/\/+$/, ''), vtApiKey: settings.vtApiKey.trim(), urlscanApiKey: settings.urlscanApiKey.trim(), hybridApiKey: settings.hybridApiKey.trim(), abuseChKey: settings.abuseChKey.trim() },
+/** Runs one change at a time across every open panel and tab, so none overwrites another. */
+export async function exclusive<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  return locks ? ((await locks.request(name, fn)) as T) : fn();
+}
+
+const TRIMMED = ['vtApiKey', 'urlscanApiKey', 'hybridApiKey', 'abuseChKey', 'backendUrl'] as const;
+
+/**
+ * Saves only what changed, on top of what is stored now. A panel left open holds an old copy of the
+ * settings; writing that back whole would undo choices made elsewhere. Returns the settings as saved.
+ */
+export async function patchSettings(patch: Partial<Settings>): Promise<Settings> {
+  return exclusive(KEY, async () => {
+    const next = { ...(await loadSettings()), ...patch };
+    for (const k of TRIMMED) next[k] = next[k].trim();
+    next.backendUrl = next.backendUrl.replace(/\/+$/, '');
+    await browser.storage.local.set({ [KEY]: next });
+    return next;
   });
+}
+
+/** Calls back with the settings whenever any page changes them. Returns a function that stops listening. */
+export function onSettingsChanged(fn: (s: Settings) => void): () => void {
+  const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === 'local' && changes[KEY]?.newValue) fn({ ...DEFAULT_SETTINGS, ...(changes[KEY].newValue as Partial<Settings>) });
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => browser.storage.onChanged.removeListener(listener);
 }
