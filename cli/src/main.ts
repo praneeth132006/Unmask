@@ -1,99 +1,185 @@
 /**
  * unmask: Unmask's engine on the command line, for security teams and mail pipelines.
  *
- *   unmask check suspicious.eml            plain-language verdict
- *   unmask check *.eml --json              one JSON object per line (NDJSON)
- *   unmask check - --fail-on suspicious    read stdin; exit 1 if Suspicious or worse
- *   unmask report mail.eml -f stix -o x    write a report: html, pdf, docx or stix
- *   unmask domain example.com              is the domain spoofable?
- *
  * Everything runs locally; only `domain` makes network requests (Google Public DNS).
  */
 import '../../extension/src/lib/domShim';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { analyzeRawEmail } from '../../extension/src/core/analyze';
 import { plainSummary } from '../../extension/src/core/plain';
-import { verdictLabel } from '../../extension/src/core/facts';
+import { isNotChecked, verdictLabel } from '../../extension/src/core/facts';
 import { scoreBreakdown } from '../../extension/src/core/breakdown';
-import { buildReportFile, type ReportFormat } from '../../extension/src/report';
+import type { Report } from '../../extension/src/core/types';
+import { buildReportFile, collectIocs, type Audience, type ReportFormat, type Tlp } from '../../extension/src/report';
 import { cleanDomain, lookupPosture } from '../../extension/src/lib/domainPosture';
-import { collectIocs } from '../../extension/src/report';
 
-const VERSION = process.env.UNMASK_VERSION ?? '0.6.0';
+const VERSION = process.env.UNMASK_VERSION ?? '0.0.0';
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
 const red = c('31;1'), yellow = c('33;1'), green = c('32;1'), dim = c('2'), bold = c('1');
-const RANK = { clear: 0, suspicious: 1, high: 2 } as const;
+const LEVELS = ['suspicious', 'high'], CHECK_FORMATS = ['text', 'ndjson', 'csv'], REPORT_FORMATS = ['html', 'pdf', 'docx', 'stix'];
+const AUDIENCES = ['both', 'executive', 'technical'], TLPS = ['CLEAR', 'GREEN', 'AMBER', 'RED'];
 
 const HELP = `unmask ${VERSION}: see what a suspicious email is really hiding
 
 Usage:
-  unmask check <file.eml ...|-> [--json] [--fail-on suspicious|high] [--quiet]
-  unmask report <file.eml> --format html|pdf|docx|stix [--out path]
-  unmask domain <domain> [--json]
+  unmask check <file.eml | folder | -> ...   verdict and reasons for each email
+  unmask report <file.eml | ->               write a report: html, pdf, docx or stix
+  unmask domain <domain>                     could someone fake this domain?
+  unmask <command> --help                    options for one command
   unmask --version
 
-Exit codes: 0 ok, 1 an email reached --fail-on, 2 usage or read error.`;
+Exit codes: 0 fine, 1 an email reached --fail-on, 2 wrong options,
+            3 at least one email couldn't be read or checked.`;
 
-function read(file: string): string {
-  return file === '-' ? readFileSync(0, 'latin1') : readFileSync(file, 'latin1');
+const COMMAND_HELP = {
+  check: `Usage: unmask check <file.eml | folder | -> ... [options]
+
+  --recursive, -r          look inside sub-folders too
+  --format text|ndjson|csv what to print (--json means ndjson)
+  --fail-on suspicious|high
+                           exit 1 when an email reaches this level
+  --quiet, -q              one line per email
+
+A folder means every .eml file in it. A dash reads one email from stdin.
+A one-line summary goes to stderr when there is more than one email.`,
+  report: `Usage: unmask report <file.eml | -> [options]
+
+  --format, -f html|pdf|docx|stix   (default html)
+  --out, -o <path | ->              where to write it; - means stdout
+  --case <id>  --analyst <name>  --org <name>  --notes <text>
+  --tlp clear|green|amber|red       sharing level (default amber)
+  --audience both|executive|technical`,
+  domain: `Usage: unmask domain <domain> [--json]
+
+Reads the public mail records of a domain. The name is sent to Google Public DNS.`,
+};
+
+class UsageError extends Error {}
+
+function parse<T extends NonNullable<ParseArgsConfig['options']>>(args: string[], options: T) {
+  try {
+    return parseArgs({ args, options: { ...options, help: { type: 'boolean', short: 'h' } }, allowPositionals: true, strict: true });
+  } catch (e) {
+    throw new UsageError((e as Error).message.split('. To specify')[0]!);
+  }
+}
+function oneOf(name: string, value: string | undefined, allowed: string[]): string | undefined {
+  if (value !== undefined && !allowed.includes(value)) throw new UsageError(`${name} takes ${allowed.join(', ')}`);
+  return value;
 }
 
-function flag(args: string[], name: string): string | undefined {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
+/** Bytes, never text: decoding here would garble every accented letter and change the signature and the hashes. */
+const read = (file: string): Buffer => readFileSync(file === '-' ? 0 : file);
+
+function* emails(paths: string[], recursive: boolean): Generator<string> {
+  for (const p of paths) {
+    let folder = false;
+    try { folder = p !== '-' && statSync(p).isDirectory(); } catch { /* reported when it is read */ }
+    if (!folder) { yield p; continue; }
+    const inside = readdirSync(p, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const f of inside) {
+      if (f.isFile() && /\.eml$/i.test(f.name)) yield join(p, f.name);
+      else if (f.isDirectory() && recursive) yield* emails([join(p, f.name)], true);
+    }
+  }
 }
+
+// A leading =, +, - or @ would run as a formula when the sheet is opened, and this text comes from scammers.
+const cell = (v: unknown) => { const s = String(v ?? '').replace(/\r?\n/g, ' '); return `"${(/^[=+\-@\t]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
+const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+const record = (file: string, raw: Buffer, r: Report) => {
+  const s = plainSummary(r);
+  return {
+    file, sha256: sha256(raw), verdict: isNotChecked(r) ? 'not-checked' : r.verdict, label: verdictLabel(r), score: r.score,
+    subject: r.email.subject, from: r.email.from?.address ?? null, headline: s.headline, reasons: s.reasons, action: s.action,
+    notChecked: r.notChecked ?? null, unchecked: r.unchecked ?? [],
+    findings: r.findings.map(({ id, severity, points, title, detail }) => ({ id, severity, points, title, detail })),
+    iocs: collectIocs(r),
+    attachedEmails: (r.attachedEmails ?? []).map((a) => ({ filename: a.filename, verdict: a.report.verdict, score: a.report.score, from: a.report.email.from?.address ?? null, subject: a.report.email.subject })),
+  };
+};
 
 async function check(args: string[]): Promise<number> {
-  const files = args.filter((a, i) => !a.startsWith('--') && !['--fail-on'].includes(args[i - 1] ?? ''));
-  if (!files.length) throw new UsageError('check needs at least one file, or - for stdin');
-  const json = args.includes('--json');
-  const quiet = args.includes('--quiet');
-  const failOn = flag(args, '--fail-on') as keyof typeof RANK | undefined;
-  if (failOn && !(failOn in RANK)) throw new UsageError('--fail-on takes suspicious or high');
-  let worst = 0;
-  for (const file of files) {
-    const r = await analyzeRawEmail(read(file));
-    worst = Math.max(worst, RANK[r.verdict]);
-    const s = plainSummary(r);
-    if (json) {
-      const iocs = collectIocs(r);
-      process.stdout.write(`${JSON.stringify({ file, verdict: r.verdict, score: r.score, subject: r.email.subject, from: r.email.from?.address ?? null, headline: s.headline, reasons: s.reasons, action: s.action, findings: r.findings.map(({ id, severity, points, title, detail }) => ({ id, severity, points, title, detail })), iocs })}\n`);
+  const { values: v, positionals } = parse(args, { json: { type: 'boolean' }, format: { type: 'string' }, 'fail-on': { type: 'string' }, quiet: { type: 'boolean', short: 'q' }, recursive: { type: 'boolean', short: 'r' } });
+  if (v.help) { console.log(COMMAND_HELP.check); return 0; }
+  if (!positionals.length) throw new UsageError('check needs a file, a folder, or - for stdin');
+  const format = v.json ? 'ndjson' : oneOf('--format', v.format, CHECK_FORMATS) ?? 'text';
+  const failOn = oneOf('--fail-on', v['fail-on'], LEVELS);
+  const count = { clear: 0, suspicious: 0, high: 0, failed: 0 };
+  if (format === 'csv') console.log('file,verdict,score,from,subject,headline,sha256,error');
+  for (const file of emails(positionals, !!v.recursive)) {
+    let raw: Buffer, r: Report;
+    try {
+      raw = read(file);
+      r = await analyzeRawEmail(raw);
+    } catch (e) {
+      // One bad file must not hide the answer for the others.
+      count.failed++;
+      const error = e instanceof Error ? e.message : String(e);
+      if (format === 'ndjson') console.log(JSON.stringify({ file, verdict: 'error', error }));
+      else if (format === 'csv') console.log([file, 'error', '', '', '', '', '', error].map(cell).join(','));
+      else console.error(`unmask: ${file}: ${error}`);
       continue;
     }
-    const color = r.verdict === 'high' ? red : r.verdict === 'suspicious' ? yellow : green;
-    console.log(`${color(`${verdictLabel(r)} · ${r.score}/100`)}  ${dim(file === '-' ? 'stdin' : basename(file))}`);
-    if (quiet) continue;
+    if (isNotChecked(r)) count.failed++;
+    else count[r.verdict]++;
+    const rec = record(file, raw, r);
+    if (format === 'ndjson') { console.log(JSON.stringify(rec)); continue; }
+    if (format === 'csv') { console.log([file, rec.verdict, rec.score, rec.from, rec.subject, rec.headline, rec.sha256, ''].map(cell).join(',')); continue; }
+    const color = isNotChecked(r) ? dim : r.verdict === 'high' ? red : r.verdict === 'suspicious' ? yellow : green;
+    console.log(`${color(isNotChecked(r) ? rec.label : `${rec.label} · ${r.score}/100`)}  ${dim(file === '-' ? 'stdin' : basename(file))}`);
+    if (v.quiet) continue;
     console.log(`  ${bold(r.email.subject || '(no subject)')}  ${dim(r.email.from?.address ?? '')}`);
-    console.log(`  ${s.headline}`);
-    for (const reason of s.reasons) console.log(`   • ${reason}`);
+    console.log(`  ${rec.headline}`);
+    for (const reason of rec.reasons) console.log(`   • ${reason}`);
     const b = scoreBreakdown(r);
     if (b.raised.length) console.log(dim(`  ${b.raised.slice(0, 6).map((p) => `+${p.points} ${p.title}`).join('\n  ')}`));
-    console.log(`  ${s.action}\n`);
+    for (const u of rec.unchecked) console.log(yellow(`  Not checked: ${u}`));
+    console.log(`  ${rec.action}\n`);
   }
-  return failOn && worst >= RANK[failOn] ? 1 : 0;
+  const total = count.clear + count.suspicious + count.high + count.failed;
+  if (!total) throw new UsageError('no .eml files found');
+  if (total > 1) console.error(`${total} emails: ${count.high} high risk, ${count.suspicious} suspicious, ${count.clear} with no red flags, ${count.failed} not checked`);
+  if (failOn && (count.high || (failOn === 'suspicious' && count.suspicious))) return 1;
+  return count.failed ? 3 : 0;
 }
 
 async function report(args: string[]): Promise<number> {
-  const file = args.find((a, i) => !a.startsWith('-') && !['--format', '-f', '--out', '-o'].includes(args[i - 1] ?? ''));
-  const format = (flag(args, '--format') ?? flag(args, '-f') ?? 'html') as ReportFormat;
+  const str = { type: 'string' } as const;
+  const { values: v, positionals } = parse(args, { format: { ...str, short: 'f' }, out: { ...str, short: 'o' }, case: str, analyst: str, org: str, notes: str, tlp: str, audience: str });
+  if (v.help) { console.log(COMMAND_HELP.report); return 0; }
+  const file = positionals[0];
   if (!file) throw new UsageError('report needs a file');
-  if (!['html', 'pdf', 'docx', 'stix'].includes(format)) throw new UsageError('--format takes html, pdf, docx or stix');
-  const r = await analyzeRawEmail(read(file));
-  const out = await buildReportFile(r, format, { version: VERSION } as never);
-  const data = typeof out.data === 'string' ? out.data : out.data instanceof Uint8Array ? out.data : new Uint8Array(await new Blob([out.data]).arrayBuffer());
-  const path = flag(args, '--out') ?? flag(args, '-o') ?? `${basename(file).replace(/\.[^.]+$/, '')}.${out.ext}`;
+  if (positionals.length > 1) throw new UsageError('report takes one file at a time');
+  const format = (oneOf('--format', v.format, REPORT_FORMATS) ?? 'html') as ReportFormat;
+  const tlp = oneOf('--tlp', v.tlp?.toUpperCase(), TLPS) as Tlp | undefined;
+  const audience = oneOf('--audience', v.audience, AUDIENCES) as Audience | undefined;
+  const raw = read(file);
+  const r = await analyzeRawEmail(raw);
+  const out = await buildReportFile(r, format, {
+    version: VERSION, audience, evidence: { emlSha256: sha256(raw), emlSize: raw.length },
+    meta: { caseId: v.case, preparedBy: v.analyst, organisation: v.org, notes: v.notes, tlp },
+  });
+  const data = typeof out.data === 'string' ? out.data : new Uint8Array(await new Blob([out.data]).arrayBuffer());
+  const path = v.out ?? `${file === '-' ? 'unmask-report' : basename(file).replace(/\.[^.]+$/, '')}.${out.ext}`;
+  if (path === '-') { await new Promise((done) => process.stdout.write(data, done)); return 0; }
   writeFileSync(path, data);
   console.error(`wrote ${path}`);
-  return 0;
+  return isNotChecked(r) ? 3 : 0;
 }
 
 async function domain(args: string[]): Promise<number> {
-  const d = cleanDomain(args.find((a) => !a.startsWith('--')) ?? '');
+  const { values: v, positionals } = parse(args, { json: { type: 'boolean' } });
+  if (v.help) { console.log(COMMAND_HELP.domain); return 0; }
+  const d = cleanDomain(positionals[0] ?? '');
   if (!d) throw new UsageError('domain needs a domain, e.g. example.com');
   const p = await lookupPosture(d);
-  if (args.includes('--json')) { console.log(JSON.stringify(p)); return 0; }
+  if (v.json) { console.log(JSON.stringify(p)); return 0; }
   const color = p.grade === 'protected' ? green : p.grade === 'partial' ? yellow : red;
   console.log(color(p.headline));
   for (const ch of p.checks) {
@@ -103,8 +189,6 @@ async function domain(args: string[]): Promise<number> {
   }
   return 0;
 }
-
-class UsageError extends Error {}
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -116,10 +200,14 @@ async function main(argv: string[]): Promise<number> {
   throw new UsageError(`unknown command "${cmd}"`);
 }
 
+// `unmask check mail.eml | head` closes our output early; that isn't an error.
+process.stdout.on('error', (e: NodeJS.ErrnoException) => { if (e.code === 'EPIPE') process.exit(0); throw e; });
+
 main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
+  (code) => { process.exitCode = code; },
   (e: unknown) => {
-    console.error(e instanceof UsageError ? `unmask: ${e.message}\n\n${HELP}` : `unmask: ${e instanceof Error ? e.message : String(e)}`);
-    process.exit(2);
+    const usage = e instanceof UsageError;
+    console.error(`unmask: ${e instanceof Error ? e.message : String(e)}${usage ? '\nTry: unmask --help' : ''}`);
+    process.exitCode = usage ? 2 : 3;
   },
 );
