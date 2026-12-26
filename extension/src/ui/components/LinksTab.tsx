@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/errorText';
 import { useEffect, useState } from 'react';
 import type { Finding, LinkInfo, Report } from '../../core/types';
 import { serviceOff, type Settings } from '../../lib/settings';
@@ -26,7 +27,7 @@ const NEEDS: Record<Action, { service: Service; field: keyof Settings }> = {
 };
 
 function errMsg(e: unknown) {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 export interface LinkTabProps {
@@ -465,7 +466,7 @@ function PrivateScreenshot({ apiKey, result }: { apiKey: string; result: Urlscan
         url = URL.createObjectURL(blob);
         setSrc(url);
       })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => alive && setError(errorText(e)));
     return () => {
       alive = false;
       if (url) URL.revokeObjectURL(url);

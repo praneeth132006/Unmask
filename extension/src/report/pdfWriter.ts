@@ -17,6 +17,9 @@ const HELV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 3
 
 type Font = 'F1' | 'F2' | 'F3';
 
+/** The built-in PDF fonts have Western European letters only. Set when a letter had to become "?". */
+let lostLetters = false;
+
 function winAnsi(s: string): string {
   return s
     .replace(/[‘’]/g, "'")
@@ -26,7 +29,7 @@ function winAnsi(s: string): string {
     .replace(/→/g, '->')
     .replace(/[☐□]/g, '[ ]')
     .replace(/[•·]/g, '-')
-    .replace(/[^\x20-\x7e\xa0-\xff\n]/g, '?');
+    .replace(/[^\x20-\x7e\xa0-\xff\n]/gu, (c) => { if (/[\p{L}\p{N}]/u.test(c)) lostLetters = true; return '?'; });
 }
 
 const esc = (s: string) => s.replace(/[\\()]/g, '\\$&');
@@ -282,6 +285,7 @@ function layout(doc: CaseDoc, toc: Map<string, number> | null): Writer {
 
 export function renderPdf(doc: CaseDoc): Uint8Array {
   // Two passes: the first finds which page each section lands on for the contents list.
+  lostLetters = false;
   const first = layout(doc, null);
   const toc = new Map(first.headings.map((h) => [h.id, h.page]));
   const w = layout(doc, toc);
@@ -292,8 +296,9 @@ export function renderPdf(doc: CaseDoc): Uint8Array {
   objects.push(`<< /Title (${esc(winAnsi(`${doc.title}: ${doc.subtitle}`.slice(0, 120)))}) /Producer (${esc(winAnsi(`${doc.tool} ${doc.version}`))}) /Subject (Email investigation report) >>`);
   const kids: number[] = [];
   const total = w.pages.length;
+  const note = lostLetters ? '  -  Letters shown as ? are missing from this PDF; the web page and JSON reports have them' : '';
   w.pages.forEach((p, i) => {
-    const foot = `BT /F1 7.5 Tf ${rg(MUTE)} rg ${M} 28 Td (${esc(winAnsi(`Unmask report  -  TLP:${doc.tlp}  -  ${doc.meta[0]?.[1] ?? ''}`))}) Tj ET BT /F1 7.5 Tf ${rg(MUTE)} rg ${(W - M - 52).toFixed(1)} 28 Td (${esc(`Page ${i + 1} of ${total}`)}) Tj ET`;
+    const foot = `BT /F1 7.5 Tf ${rg(MUTE)} rg ${M} 28 Td (${esc(winAnsi(`Unmask report  -  TLP:${doc.tlp}  -  ${doc.meta[0]?.[1] ?? ''}${note}`))}) Tj ET BT /F1 7.5 Tf ${rg(MUTE)} rg ${(W - M - 52).toFixed(1)} 28 Td (${esc(`Page ${i + 1} of ${total}`)}) Tj ET`;
     const stream = `${p.ops.join('\n')}\n${foot}`;
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     const contentId = objects.length;

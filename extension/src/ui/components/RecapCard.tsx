@@ -45,7 +45,7 @@ export function RecapCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, year, stats]);
 
-  if (!stats || !recap || !recap.checked) return null;
+  if (!stats || !recap || recap.checked < 20) return null;
   const years = recapYears(stats);
   const blob = () => new Promise<Blob | null>((resolve) => (canvas.current ? canvas.current.toBlob(resolve, 'image/png') : resolve(null)));
   const fileName = `unmask-${recap.year}-recap.png`;
@@ -90,7 +90,7 @@ export function RecapCard() {
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]"><Icon name="shield" className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] font-semibold text-[var(--text)]">Your {recap.year} with Unmask</span>
-          <span className="block text-[11px] text-[var(--text-3)]">{recap.checked.toLocaleString('en-US')} checked · {recap.warned.toLocaleString('en-US')} warnings · a picture to share</span>
+          <span className="block text-[11px] text-[var(--text-3)]">{recap.checked.toLocaleString('en-US')} checked · {recap.warned.toLocaleString('en-US')} {recap.warned === 1 ? 'warning' : 'warnings'} · a picture to share</span>
         </span>
         <span className="text-[var(--text-3)]" aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>

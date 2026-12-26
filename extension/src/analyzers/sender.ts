@@ -11,6 +11,10 @@ const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
 export function analyzeSender(email: ParsedEmail, verified = false): Finding[] {
   const findings: Finding[] = [];
   const from = email.from;
+  // One person sends an email; two addresses in From make apps disagree about which one to show.
+  const line = email.headers.find((h) => h.key === 'from')?.value ?? '';
+  const others = [...new Set([...line.replace(/"[^"]*"/g, '').matchAll(/[\w.+'-]+@([\w-]+(?:\.[\w-]+)+)/g)].filter((m) => !line.includes('<') || line.includes(`<${m[0]}>`)).map((m) => registrableDomain(m[1]!.toLowerCase())))];
+  if (others.length > 1) findings.push({ id: 'from-several', category: 'sender', severity: 'medium', points: 12, title: 'The From line names more than one sender', target: { kind: 'sender' }, detail: `It lists addresses at ${others.slice(0, 3).join(' and ')}. Mail apps show only one of them, so this can hide who really wrote.`, plain: 'It names two different senders at once, which real mail almost never does.' });
   if (!from) {
     findings.push({ id: 'from-missing', category: 'sender', severity: 'medium', points: 10, title: 'The email has no valid From address' });
     return findings;

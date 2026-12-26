@@ -170,7 +170,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
       ? { ...f, severity: 'medium' as const, points: 10, detail: `${f.detail} The sender's domain is verified, so this is common for small newsletters; be careful if it asks for money or details.` }
       : f,
   );
-  const content = attempt('text', { findings: [], hidden: [], annotatedHtml: null, links: [], visibleText: email.text ?? '', rawText: email.text ?? '', freshText: email.text ?? '' }, () => analyzeContent(email));
+  const content = attempt('text', { findings: [], hidden: [], annotatedHtml: null, links: [], visibleText: email.text ?? '', previewText: email.text ?? '', rawText: email.text ?? '', freshText: email.text ?? '' }, () => analyzeContent(email));
   const files = await attemptAsync('attachments', { attachments: [], findings: [], links: [], unchecked: [] }, () => analyzeAttachments(email.attachments));
   const { attachments, findings: attachmentFindings, links: fileLinks } = files;
   // What the attached documents say counts as much as the message: invoice fraud lives there.
@@ -241,7 +241,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
     hidden: content.hidden,
     trackers,
     qrCodes,
-    previewText: content.visibleText.replace(/\s+/g, ' ').trim().slice(0, 700),
+    previewText: content.previewText.replace(/\s+/g, ' ').trim().slice(0, 700),
     annotatedHtml: annotatedHtml ?? content.annotatedHtml,
     findings,
     score,

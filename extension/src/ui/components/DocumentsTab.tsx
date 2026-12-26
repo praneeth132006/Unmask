@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/errorText';
 import { useState, type ReactNode } from 'react';
 import type { AttachmentInfo, Finding, LinkInfo, Report, Severity } from '../../core/types';
 import type { Anomaly, ExtractedLink, FileForensics, MacroReport } from '../../forensics/types';
@@ -290,7 +291,7 @@ function Intel({ att, settings, onSettingsChange, onFindings }: { att: Attachmen
   const [mb, setMb] = useState<Async<IntelHit>>({ status: 'idle' });
   const [setup, setSetup] = useState<Service | null>(null);
   const target = (sha: string) => ({ kind: 'attachment', sha256: sha }) as const;
-  const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const msg = (e: unknown) => (errorText(e));
 
   const run = async (which: IntelKey, s: Settings = settings) => {
     setSetup(null);
@@ -411,7 +412,7 @@ function Links({ att, f, reportLinks, settings, onSettingsChange, onFindings, on
     for (const [i, l] of testable.entries()) {
       setLists((r) => ({ ...r, [l.url]: { status: 'loading' } }));
       const hits: IntelHit[] = [];
-      try { hits.push(await lookupPhishTank(l.url)); } catch (e) { setLists((r) => ({ ...r, [l.url]: { status: 'error', error: e instanceof Error ? e.message : String(e) } })); if (/rate limit/i.test(String(e))) break; continue; }
+      try { hits.push(await lookupPhishTank(l.url)); } catch (e) { setLists((r) => ({ ...r, [l.url]: { status: 'error', error: errorText(e) } })); if (/rate limit/i.test(String(e))) break; continue; }
       if (settings.abuseChKey) { try { hits.push(await lookupUrlhaus(settings.abuseChKey, l.url)); } catch { /* the PhishTank answer still stands */ } }
       setLists((r) => ({ ...r, [l.url]: { status: 'done', value: hits } }));
       onFindings(hits.flatMap((h) => intelFindings(`feed-${att.sha256.slice(0, 8)}-${i}-${h.source}`, new URL(l.url).hostname, h, 'links')).filter((x) => x.points > 0));
@@ -431,7 +432,7 @@ function Links({ att, f, reportLinks, settings, onSettingsChange, onFindings, on
         setResults((r) => ({ ...r, [l.url]: { status: 'done', value: v } }));
         onFindings(vtFindings(`vt-doc-${att.sha256.slice(0, 8)}-${i}`, new URL(l.url).hostname, v, 'links').filter((x) => x.points > 0));
       } catch (e) {
-        setResults((r) => ({ ...r, [l.url]: { status: 'error', error: e instanceof Error ? e.message : String(e) } }));
+        setResults((r) => ({ ...r, [l.url]: { status: 'error', error: errorText(e) } }));
         if (/limit/i.test(String(e))) break;
       }
       // Free VirusTotal keys allow 4 lookups a minute.
@@ -609,7 +610,7 @@ function GoogleDocsPanel({ refs, report, settings, onSettingsChange, onFindings,
       const top = forensics.anomalies.filter((a) => RANK[a.severity] >= RANK.medium).slice(0, 3);
       onFindings(top.map((a) => ({ id: `gdoc-${ref.id.slice(0, 8)}-${a.id}`, category: 'links' as const, severity: a.severity, points: a.severity === 'critical' ? 25 : a.severity === 'high' ? 15 : 6, title: `Inside the linked ${ref.label}: ${a.title}`, detail: a.plain })));
     } catch (e) {
-      setState((s) => ({ ...s, [ref.id]: { status: 'error', error: e instanceof Error ? e.message : String(e) } }));
+      setState((s) => ({ ...s, [ref.id]: { status: 'error', error: errorText(e) } }));
     }
   };
   return (

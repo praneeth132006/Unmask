@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/errorText';
 import { useMemo, useState } from 'react';
 import type { AttachmentInfo, Finding, LinkInfo, ParsedAttachment, Report } from '../../core/types';
 import { buildSafeSrcDoc } from '../safeHtml';
@@ -121,7 +122,7 @@ function AttachmentCard({
     try {
       report(await lookupFileHash(s.vtApiKey, att.sha256));
     } catch (e) {
-      setVt({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+      setVt({ status: 'error', error: errorText(e) });
     }
   };
   return (

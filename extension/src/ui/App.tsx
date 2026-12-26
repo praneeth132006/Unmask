@@ -242,6 +242,11 @@ export function App() {
     [checkDomainAge, checkIntel, checkDkim, checkSenderIp],
   );
 
+  // Lookups finished since then belong to the email: coming back to it shows them again.
+  useEffect(() => {
+    if (report && raw !== null && source && source.kind !== 'file') cache.current.set(source.key, { report, raw });
+  }, [report, raw, source]);
+
   // Trusting a sender or adding a contact changes the answer: check the email on screen again.
   const again = useRef<() => void>(() => {});
   again.current = () => {

@@ -44,7 +44,9 @@ export function shareText(report: Report): string {
     report.email.subject ? `Subject: ${report.email.subject}` : '',
     ...s.reasons.map((r) => `• ${r}`),
     s.action,
+    report.unchecked?.length ? 'Part of this email could not be checked.' : '',
     'Checked with Unmask, on my own device.',
+    'Got something like this? Check it free, nothing to install: https://praneeth132006.github.io/Unmask/check.html',
   ].filter(Boolean).join('\n');
 }
 

@@ -21,6 +21,8 @@ export interface ContentResult {
   links: RawLink[];
   /** What a person reads, with disguises undone, for matching phrases. */
   visibleText: string;
+  /** What a reader sees, once: the HTML part, or the plain text when there is none. */
+  previewText: string;
   /** The same text as sent, for the checks that look for the disguise itself. */
   rawText: string;
   /** The message without the earlier emails quoted below it. */
@@ -127,6 +129,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   const links: RawLink[] = [];
   let annotatedHtml: string | null = null;
   let visibleText = email.text ?? '';
+  let previewText = visibleText;
   let unlinkedText = '';
   let freshText = '';
 
@@ -159,6 +162,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
 
     // Links
     const shownText = clone?.textContent ?? '';
+    if (shownText.trim()) previewText = shownText;
     // A reply quotes the conversation below it; a forward's quote is the message itself.
     clone?.querySelectorAll('.gmail_quote, blockquote[type="cite"], #appendonsend ~ *').forEach((n) => { if (!/forwarded message|^\s*from:/i.test((n.textContent ?? '').slice(0, 200))) n.setAttribute('data-unmask-quote', ''); });
     const fresh = clone?.cloneNode(true) as HTMLElement | undefined;
@@ -301,5 +305,5 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     findings.push({ id: 'random-filler', category: 'content', severity: 'medium', points: 10, title: 'Contains a long block of random characters', detail: `“${filler.slice(0, 24)}…” means nothing. Senders of bulk scams add text like this so each copy looks different to spam filters.`, plain: 'It has gibberish added to slip past spam filters.' });
   }
 
-  return { findings, hidden, annotatedHtml, links, visibleText, rawText, freshText };
+  return { findings, hidden, annotatedHtml, links, visibleText, previewText: readable(previewText), rawText, freshText };
 }
