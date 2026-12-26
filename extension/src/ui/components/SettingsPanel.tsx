@@ -3,7 +3,8 @@ import { requestLoginGuard } from '../../lib/loginGuardSetup';
 import { FamilySettings, SettingsLock } from './FamilySettings';
 import { browser } from 'wxt/browser';
 import { useEffect, useState, type ReactNode } from 'react';
-import { patchSettings, type Settings } from '../../lib/settings';
+import { deleteSaved } from '../../lib/deleteAll';
+import { patchSettings, setLookups, type Settings } from '../../lib/settings';
 import { clearHistory, historySize, loadHistory } from '../../lib/historyStore';
 import { Button, Card, SectionTitle } from './ui';
 import { Icon } from './Icon';
@@ -95,6 +96,37 @@ function HistoryRow() {
       >
         Forget all
       </Button>
+    </div>
+  );
+}
+
+/** Delete what Unmask remembers, or everything it keeps, after a second click. */
+function DeleteRow() {
+  const [asking, setAsking] = useState<'' | 'learned' | 'all'>('');
+  const [done, setDone] = useState(false);
+  const run = async (all: boolean) => {
+    await deleteSaved(all);
+    if (all) location.reload();
+    setAsking('');
+    setDone(true);
+  };
+  return (
+    <div className="pt-2.5 text-[11px] text-[var(--text-2)]">
+      {asking ? (
+        <>
+          <p>{asking === 'all' ? 'This deletes everything, including your settings, keys, family PIN and protection list. It can’t be undone.' : 'This deletes who emailed you, recent results and all counts, including the yearly recap. It can’t be undone.'}</p>
+          <div className="mt-1.5 flex gap-1.5">
+            <Button variant="primary" onClick={() => void run(asking === 'all')}>Delete</Button>
+            <Button variant="ghost" onClick={() => setAsking('')}>Cancel</Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-auto" role="status">{done ? 'Deleted.' : 'Everything Unmask keeps is in this browser.'}</span>
+          <Button variant="ghost" onClick={() => setAsking('learned')}>Delete what it remembers</Button>
+          <Button variant="ghost" onClick={() => setAsking('all')}>Delete everything</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -229,15 +261,16 @@ export function SettingsPanel({ settings, onClose, onSaved }: { settings: Settin
         <Toggle checked={settings.scamRadar} onChange={(v) => void update({ scamRadar: v })} title="Scam radar: warn about scams others reported">
           Downloads a list of anonymous scam fingerprints from the Unmask website a few times a day and compares emails with it on this device. Nothing about your email is sent. Reporting a scam yourself is a separate button on risky emails.
         </Toggle>
-        <Toggle checked={settings.autoDomainAge} onChange={(v) => void update({ autoDomainAge: v })} title="Check how old the sender’s domain is">
+        <Toggle checked={settings.autoDomainAge} onChange={(v) => void setLookups({ autoDomainAge: v }).then(onSaved)} title="Check how old the sender’s domain is">
           New domains are a strong phishing sign. Sends only the domain name (for example example.com) to rdap.org, the public domain registry lookup.
         </Toggle>
-        <Toggle checked={settings.domainIntel} onChange={(v) => void update({ domainIntel: v })} title="Check certificate history and mail records">
+        <Toggle checked={settings.domainIntel} onChange={(v) => void setLookups({ domainIntel: v }).then(onSaved)} title="Check certificate history and mail records">
           Spots brand-new TLS certificates and domains with no mail server. Sends only domain names to crt.sh (Certificate Transparency) and dns.google (public DNS).
         </Toggle>
-        <Toggle checked={settings.ipIntel} onChange={(v) => void update({ ipIntel: v })} title="Check who runs the sending server">
+        <Toggle checked={settings.ipIntel} onChange={(v) => void setLookups({ ipIntel: v }).then(onSaved)} title="Check who runs the sending server">
           Spots mail sent from home connections and rented servers. Sends the sending server’s IP address (from the email’s delivery path, not yours) to dns.google.
         </Toggle>
+        <DeleteRow />
         {languageModel() && (
           <Toggle checked={settings.onDeviceAi} onChange={(v) => void update({ onDeviceAi: v })} title="Let Chrome’s on-device AI read emails">
             Chrome’s built-in model (Gemini Nano) reads the email on this computer: what it asks you to do, and why the verdict fits, in plain words. Nothing is sent anywhere. Needs desktop Chrome with enough memory, and a one-time model download by Chrome.

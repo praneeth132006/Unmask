@@ -8,6 +8,8 @@ _Prices and limits checked on 19 October 2026 against each provider's official p
 |---|---|---|---|
 | **Unmask itself** (all local checks) | Free, open source (MIT) | Unlimited | — |
 | **Domain age** (rdap.org) | Free, no account | No published quota; 1 lookup per email you open | Rarely, a registry may refuse a lookup; Unmask shows "RDAP returned HTTP 429" and carries on |
+| **Certificate history** (crt.sh) | Free, no account | No published quota; up to 4 lookups per email | crt.sh is often busy; Unmask shows that the lookup failed and carries on |
+| **Mail records and signing keys** (dns.google) | Free, no account | No published quota for normal use | Unmask shows that the lookup failed and carries on |
 | **VirusTotal** (files and links) | Free account | **4 lookups per minute, 500 per day** (about 15,500 per month) | "VirusTotal rate limit reached"; try again in a minute, or after 00:00 UTC for the daily limit. No charge. |
 | **urlscan.io** (sandbox scans) | Free account | **50 private scans per day** (Unmask runs only private scans), 10,000 result lookups per day | "urlscan.io rate limit reached"; try again later. No charge. |
 | **Redirect tracing** (built in) | Free | Unlimited (it runs in your browser) | — |
@@ -15,7 +17,7 @@ _Prices and limits checked on 19 October 2026 against each provider's official p
 
 ## How much will I actually use?
 
-Every check except domain age runs **only when you click its button**.
+Domain age (rdap.org), certificate history (crt.sh) and mail records (dns.google) run by themselves when you open the panel on an email, and need no account. You can turn them off in Settings → Privacy; in Firefox they are off until you turn them on. Every other check runs **only when you click its button**.
 
 | You check… | VirusTotal lookups | urlscan scans |
 |---|---|---|

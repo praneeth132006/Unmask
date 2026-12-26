@@ -186,7 +186,7 @@ Elements get a `data-unmask-hl` attribute styled by one injected `<style>`. `cle
 
 ## Security model
 
-- **The email never leaves the browser** unless you click an online check, which sends only a URL, a hash, or (after explicit confirmation) a file.
+- **The email never leaves the browser.** Automatic lookups send website names only and can be turned off; an online check you click sends one URL or a file's hash. Files are never uploaded.
 - **Untrusted HTML** is never rendered in a privileged context. The Body view is a sandboxed iframe with no scripts, no same-origin access, disarmed links and a deny-all CSP.
 - **The MAIN-world script** only reads one value and writes one attribute. It has no listeners and no messaging.
 - **The background fetch** is restricted to its own content script on Gmail tabs and to Gmail and Google content hosts.

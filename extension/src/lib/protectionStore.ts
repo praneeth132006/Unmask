@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { exclusive } from './settings';
+import { exclusive, saveLocal } from './settings';
 import { EMPTY_PROTECTION, mergeProtection, sanitizeProtection, type ProtectionList } from '../analyzers/protection';
 
 export const PROTECTION_KEY = 'unmask:protection';
@@ -37,7 +37,7 @@ export async function loadProtection(): Promise<ProtectionList> {
 
 export async function saveProtection(list: ProtectionList): Promise<ProtectionList> {
   const clean = sanitizeProtection(list);
-  await browser.storage.local.set({ [PROTECTION_KEY]: clean });
+  await saveLocal({ [PROTECTION_KEY]: clean });
   return clean;
 }
 

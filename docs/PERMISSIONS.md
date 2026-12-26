@@ -32,10 +32,10 @@ Each of these is optional: the browser shows its own prompt the first time, you 
 ## What Unmask never asks for
 
 - **Your history, bookmarks, downloads, cookies or passwords.**
-- **`scripting` or broad content scripts.** Unmask runs only on Gmail and Outlook on the web.
+- **Reading every website by default.** Unmask runs only on Gmail and Outlook on the web, unless you turn on the fake sign-in page warning, which asks for `scripting` and access to all sites first.
 - **`declarativeNetRequest` or request blocking.** Unmask never changes or redirects your traffic.
 - **`identity`, `management`, `nativeMessaging`, `debugger`.**
-- **Data collection.** Firefox's manifest declares `data_collection_permissions: none`: nothing is sent to the developer, and there is no Unmask server. What is sent to outside services, and when, is listed in the [privacy policy](../PRIVACY.md#what-is-sent-and-only-when).
+- **Data for the developer.** Nothing is sent to the developer, and there is no Unmask server. In Firefox, the automatic website-name lookups are off until you turn them on and agree to Firefox's question. What is sent to outside services, and when, is listed in the [privacy policy](../PRIVACY.md#what-is-sent-and-only-when).
 
 ## Check it yourself
 

@@ -57,19 +57,35 @@ export interface Settings {
 
 export type Theme = 'system' | 'light' | 'dark';
 
+/** Firefox asks users to agree before an add-on sends data taken from their email, even just a website's name. */
+const FIREFOX = Boolean((import.meta.env as { FIREFOX?: boolean } | undefined)?.FIREFOX);
+
+/** Turns the automatic lookups on or off. In Firefox, turning them on first shows Firefox's own question. */
+export async function setLookups(patch: Partial<Pick<Settings, 'autoDomainAge' | 'domainIntel' | 'ipIntel'>>): Promise<Settings> {
+  if (FIREFOX && Object.values(patch).some(Boolean)) {
+    try {
+      const ok = await browser.permissions.request({ data_collection: ['personalCommunications'] } as never);
+      if (!ok) return loadSettings();
+    } catch {
+      // Firefox before 140 has no such question: the click on the switch is the answer.
+    }
+  }
+  return patchSettings(patch);
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   vtApiKey: '',
   urlscanApiKey: '',
   hybridApiKey: '',
   abuseChKey: '',
   backendUrl: '',
-  autoDomainAge: true,
+  autoDomainAge: !FIREFOX,
   loginGuard: false,
   theme: 'system',
   traceMode: 'builtin',
   senderHistory: true,
   scamRadar: true,
-  domainIntel: true,
+  domainIntel: !FIREFOX,
   ipIntel: false,
   gmailBanner: true,
   inboxBadges: true,
@@ -151,6 +167,18 @@ export async function loadSettings(): Promise<Settings> {
   return settings;
 }
 
+export const SAVE_FAILED = 'unmask:save-failed';
+
+/** Saves to this browser. A failure (usually a full disk) is announced, so no screen pretends it worked. */
+export async function saveLocal(items: Record<string, unknown>): Promise<void> {
+  try {
+    await browser.storage.local.set(items);
+  } catch (e) {
+    globalThis.dispatchEvent?.(new CustomEvent(SAVE_FAILED));
+    throw e;
+  }
+}
+
 /** Runs one change at a time across every open panel and tab, so none overwrites another. */
 export async function exclusive<T>(name: string, fn: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
@@ -168,7 +196,7 @@ export async function patchSettings(patch: Partial<Settings>): Promise<Settings>
     const next = { ...(await loadSettings()), ...patch };
     for (const k of TRIMMED) next[k] = next[k].trim();
     next.backendUrl = next.backendUrl.replace(/\/+$/, '');
-    await browser.storage.local.set({ [KEY]: next });
+    await saveLocal({ [KEY]: next });
     return next;
   });
 }

@@ -575,7 +575,11 @@ Run `pnpm build`, click **↻** on the Unmask card in `chrome://extensions`, the
 ## 23. FAQ
 
 **Does Unmask read all my email?**
-No. It reads only the email you have open, and only while the panel is open. Nothing is stored or sent anywhere unless you click an online check.
+It checks each email you open and, by default, up to 15 unread emails in the list you are looking at, so it can mark the risky ones. The checking happens in your browser: no email text, subject, address or attachment is sent to us or to anyone else.
+
+On this computer only, it keeps a list of who emails you, recent results and weekly counts. You can switch these off and delete them in Settings → Privacy.
+
+When you open the panel, the names of the sender's website and of up to three linked websites go to rdap.org, crt.sh and Google's DNS, to see how old they are. Turn that off in Settings → Privacy. Everything in detail: [privacy policy](../PRIVACY.md).
 
 **Does it need my Google password or Gmail access permissions?**
 No. It uses Gmail's own "Show original" feature in your already signed-in tab. There's no OAuth and no Google API access.

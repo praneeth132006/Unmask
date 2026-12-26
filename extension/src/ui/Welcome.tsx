@@ -3,7 +3,8 @@ import { analyzeRawEmail } from '../core/analyze';
 import type { Report } from '../core/types';
 import { EXAMPLE_EMAIL } from '../demo/example';
 import { PlainCard } from './components/Overview';
-import { Card } from './components/ui';
+import { loadSettings, setLookups } from '../lib/settings';
+import { Button, Card } from './components/ui';
 
 /**
  * Shown once, right after install: the real analysis running on a made-up
@@ -12,6 +13,10 @@ import { Card } from './components/ui';
  */
 export function Welcome() {
   const [report, setReport] = useState<Report | null>(null);
+  const [lookups, setLook] = useState<boolean | null>(null);
+  const show = (s: { autoDomainAge: boolean; domainIntel: boolean }) => setLook(s.autoDomainAge || s.domainIntel);
+  const choose = async (on: boolean) => show(await setLookups({ autoDomainAge: on, domainIntel: on }));
+  useEffect(() => void loadSettings().then(show), []);
   useEffect(() => {
     void analyzeRawEmail(EXAMPLE_EMAIL).then(setReport);
   }, []);
@@ -23,9 +28,21 @@ export function Welcome() {
         <img src="/icon/128.png" alt="" className="h-12 w-12" />
         <div>
           <h1 className="text-xl font-semibold">Unmask is on</h1>
-          <p className="text-sm text-[var(--text-2)]">It checks every email you open in Gmail or Outlook, on your computer. Nothing is sent anywhere.</p>
+          <p className="text-sm text-[var(--text-2)]">It checks every email you open in Gmail or Outlook. Your emails are read on this computer and never sent to anyone.</p>
         </div>
       </div>
+
+      <Card className="mt-5" aria-label="One choice">
+        <p className="text-sm font-semibold">May Unmask look up websites named in an email?</p>
+        <p className="mt-1 text-sm text-[var(--text-2)]">
+          Scammers use brand-new websites. When you open the full report, Unmask can ask three public registries (rdap.org, crt.sh and Google’s DNS) how old the sender’s and links’ websites are. They see only a name such as <span className="font-mono">example.com</span>, never the email, but that can hint at who writes to you.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Look up websites">
+          <Button variant={lookups ? 'primary' : 'secondary'} aria-pressed={lookups === true} onClick={() => void choose(true)}>Yes, look them up</Button>
+          <Button variant={lookups === false ? 'primary' : 'secondary'} aria-pressed={lookups === false} onClick={() => void choose(false)}>No, check on this computer only</Button>
+          <span className="text-xs text-[var(--text-3)]" role="status">{lookups === null ? '' : lookups ? 'Lookups are on.' : 'Lookups are off.'} Change it any time in Settings → Privacy.</span>
+        </div>
+      </Card>
 
       <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-[var(--text-3)]">This is what a warning looks like</h2>
       <p className="mt-1 text-sm text-[var(--text-2)]">Unmask just checked a made-up scam email, the way it will check yours:</p>

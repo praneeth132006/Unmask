@@ -16,7 +16,7 @@ These hold whoever maintains the project:
 
 1. **Email stays on the device.** No feature may send an email's content to the developers or to an Unmask server.
 2. **Free for everyone, organisations included.** No ads, no accounts, no selling or sharing data.
-3. **Outside services only on a click,** sending the minimum (a link, a domain, or a file's hash), and listed in [PRIVACY.md](PRIVACY.md).
+3. **Outside services never receive an email.** Automatic lookups send only a website's name and can be turned off; everything else runs on a click and sends the minimum (a link or a file's hash). All are listed in [PRIVACY.md](PRIVACY.md).
 4. **Honest verdicts.** Unmask never calls an email "safe", only says what it found.
 
 ## Contributors and maintainers

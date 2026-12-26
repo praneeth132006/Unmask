@@ -34,7 +34,7 @@ export function CheckMessage() {
     <main className="mx-auto max-w-[680px] px-4 py-10 text-[var(--text)]">
       <h1 className="text-2xl font-semibold tracking-tight">Check a message</h1>
       <p className="mt-1 text-sm text-[var(--text-2)]">
-        Paste a text message, a WhatsApp or Telegram message, a link, or a whole email with its headers. It is checked here, on your device. Nothing is sent anywhere.
+        Paste a text message, a WhatsApp or Telegram message, a link, or a whole email with its headers. It is checked here, on your device, and not sent anywhere.
       </p>
       <label htmlFor="pasted" className="sr-only">Message to check</label>
       <textarea

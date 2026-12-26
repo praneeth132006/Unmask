@@ -12,7 +12,7 @@ const REPO = 'https://github.com/praneeth132006/Unmask';
 export function radarIssueUrl(indicators: RadarIndicator[], brand: string | null, version: string): string {
   const payload = JSON.stringify({ v: 1, h: indicators.map((i) => i.hash), ...(brand ? { brand } : {}) });
   const body = [
-    'Scam radar report from Unmask. This issue holds only anonymous fingerprints: one-way hashes that can’t be turned back into the email, the people in it or its links.',
+    'Scam radar report from Unmask. This issue holds only fingerprints of the scam: no addresses, subject or text. Someone who already suspects a particular website can check whether its fingerprint is here.',
     '',
     '```radar',
     payload,
@@ -47,16 +47,16 @@ export function RadarReport({ report }: { report: Report }) {
         </Button>
       </div>
       <p className="mt-1.5 text-[var(--text-2)]">
-        Shares {indicators.length} anonymous fingerprint{indicators.length === 1 ? '' : 's'}, never the email. When two people report the same scam, everyone’s Unmask warns about it.
+        Shares {indicators.length} fingerprint{indicators.length === 1 ? '' : 's'}, never the email. When two people report the same scam, everyone’s Unmask warns about it.
       </p>
       <details className="mt-1.5 text-[var(--text-3)]">
         <summary className="cursor-pointer">What is shared</summary>
         <ul className="mt-1 space-y-0.5">
           {indicators.map((i) => (
-            <li key={i.hash}><code className="text-[10px]">{i.hash}</code> <span>from {i.label} (the name stays on this device)</span></li>
+            <li key={i.hash}><code className="text-[10px]">{i.hash}</code> <span>from {i.label} (only the code is shared)</span></li>
           ))}
         </ul>
-        <p className="mt-1">It opens a public GitHub issue with only these codes{brand ? ` and the brand name “${brand}”` : ''}. You need a GitHub account and you press Submit yourself, so your GitHub name is shown as the reporter.</p>
+        <p className="mt-1">It opens a public GitHub issue with only these codes{brand ? ` and the brand name “${brand}”` : ''}. GitHub receives them as soon as the page opens; they become public when you press Submit, with your GitHub name as the reporter. The codes don’t show the website’s name, but someone who already suspects a website can test for it. If this scam was aimed only at you or your workplace, tell your IT team instead.</p>
       </details>
       {sent && <p className="mt-1.5 text-[var(--good)]" role="status">Opened on GitHub. Press Submit there to send it.</p>}
     </div>

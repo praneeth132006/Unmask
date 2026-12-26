@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import type { Report } from '../../core/types';
 import { analystReport, buildJsonReport, composeUrl, indicatorText, safeFileName, suspiciousUrls, urlReportPage, type ReportService } from '../../lib/reporting';
 import { FORMAT_INFO, buildReportFile, type Audience, type ReportFormat, type ReportMeta, type Tlp } from '../../report';
+import { redactReport } from '../../report/redact';
 import { Button, Card, SectionTitle } from './ui';
 import { Icon } from './Icon';
 
@@ -42,7 +43,7 @@ function open(url: string): void {
 }
 
 /**
- * Report the email and export it. Nothing is sent by Unmask: each button opens
+ * Report the email and export it. Unmask itself sends nothing: each button opens
  * Gmail's own report flow, a compose window or a web form for the user to finish.
  */
 export function ReportCard({
@@ -61,6 +62,8 @@ export function ReportCard({
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [audience, setAudience] = useState<Audience>('both');
   const [meta, setMeta] = useState<ReportMeta>(loadMeta);
+  const [hideMe, setHideMe] = useState(true);
+  const shared = () => (hideMe ? redactReport(report) : report);
   const [building, setBuilding] = useState<ReportFormat | null>(null);
   const updateMeta = (patch: Partial<ReportMeta>) => {
     const next = { ...meta, ...patch };
@@ -90,7 +93,7 @@ export function ReportCard({
     setNote(null);
     try {
       const evidence = raw ? await sha256Of(raw) : undefined;
-      const file = await buildReportFile(report, format, { version, meta, audience, evidence });
+      const file = await buildReportFile(shared(), format, { version, meta, audience, evidence });
       download(`${base}-${audience === 'both' ? 'report' : audience}.${file.ext}`, file.data, file.mime);
       setNote({ ok: true, text: `${FORMAT_INFO[format].label} report saved. It was built on this computer; nothing was uploaded.` });
     } catch (e) {
@@ -203,12 +206,16 @@ export function ReportCard({
               </Button>
             ))}
           </div>
-          <p className="mt-1.5 text-[10px] text-[var(--text-3)]">Built on this computer. Indicators are defanged so the report is safe to open and share.</p>
+          <label className="mt-2 flex items-start gap-1.5 text-[11px] text-[var(--text-2)]">
+            <input type="checkbox" checked={hideMe} onChange={(e) => setHideMe(e.target.checked)} className="mt-0.5" />
+            <span>Hide my address and the personal codes in links. Turn off only for your own security team.</span>
+          </label>
+          <p className="mt-1.5 text-[10px] text-[var(--text-3)]">Built on this computer. Links are written so they can’t be clicked. The report still shows the sender, subject and headers: read it before you share it.</p>
         </div>
         <div className="mt-2.5 border-t border-[var(--border)] pt-2.5">
           <p className="mb-1.5 text-[11px] text-[var(--text-3)]">Raw data for your IT or security team</p>
           <div className="flex flex-wrap gap-1.5">
-            <Button onClick={() => download(`${base}.json`, JSON.stringify(buildJsonReport(report, version), null, 2), 'application/json')}>
+            <Button onClick={() => download(`${base}.json`, JSON.stringify(buildJsonReport(shared(), version), null, 2), 'application/json')}>
               <Icon name="download" className="h-3.5 w-3.5" /> JSON
             </Button>
             {raw && (
