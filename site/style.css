@@ -575,3 +575,6 @@ h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.06; letter-spacing: -0.
 .ol-facts dt { display: inline; opacity: .75; }
 .ol-facts dt::after { content: ": "; }
 .ol-facts dd { display: inline; margin: 0; overflow-wrap: anywhere; }
+
+/* Paper, archives and link previews show every section, not only those already scrolled past. */
+@media print { .js .reveal { opacity: 1; transform: none; } }

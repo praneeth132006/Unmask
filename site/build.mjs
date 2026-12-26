@@ -16,20 +16,28 @@ const STORE = {
   firefox: 'https://addons.mozilla.org/en-US/firefox/addon/unmask-phishing-inspector/',
 };
 
+const SITE = 'https://praneeth132006.github.io/Unmask/';
+/** For search engines: what this is and that it is free. */
+const APP = {
+  '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Unmask', url: SITE, applicationCategory: 'SecurityApplication',
+  operatingSystem: 'Chrome, Edge, Brave, Opera, Firefox', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  license: 'https://opensource.org/licenses/MIT', description: 'Warns about phishing inside Gmail and Outlook on the web, and says why in plain words.',
+};
+
 /** Markdown files that become pages, and the doc links that should point at them. */
 const PAGES = [
-  { md: 'docs/USER_GUIDE.md', out: 'guide.html', title: 'User guide', nav: 'Guide', main: true, groups: [[1, 'Get started'], [4, 'Everyday protection'], [11, 'Deeper checks'], [17, 'Reports, settings and help']] },
-  { md: 'docs/ANALYSIS.md', out: 'analysis.html', title: 'How Unmask analyses an email', nav: 'How it works', main: true },
-  { md: 'docs/CHECKS.md', out: 'checks.html', title: 'What Unmask checks', nav: 'Checks', main: true },
-  { md: 'docs/BENCHMARK.md', out: 'benchmark.html', title: 'Benchmark: how often Unmask is right', nav: 'Benchmark', main: true },
-  { md: 'docs/TEAMS.md', out: 'teams.html', title: 'Unmask for teams, schools and families', nav: 'Teams', main: true },
-  { md: 'docs/FILE_FORENSICS.md', out: 'files.html', title: 'Looking inside attachments', nav: 'Inside attachments' },
-  { md: 'docs/REPORTS.md', out: 'reports.html', title: 'Investigation reports', nav: 'Reports' },
-  { md: 'docs/PERMISSIONS.md', out: 'permissions.html', title: 'Why Unmask asks for each permission', nav: 'Permissions' },
-  { md: 'PRIVACY.md', out: 'privacy.html', title: 'Privacy policy', nav: 'Privacy' },
-  { md: 'docs/TRUST.md', out: 'trust.html', title: 'Data protection sheet', nav: 'Data protection' },
-  { md: 'docs/LIMITS_AND_COSTS.md', out: 'limits.html', title: 'Free limits and costs', nav: 'Limits and costs' },
-  { md: 'CHANGELOG.md', out: 'changelog.html', title: 'Changelog', nav: 'Changelog' },
+  { md: 'docs/USER_GUIDE.md', out: 'guide.html', description: 'Install Unmask, read its report and fix common problems. No technical background needed.', title: 'User guide', nav: 'Guide', main: true, groups: [[1, 'Get started'], [4, 'Everyday protection'], [11, 'Deeper checks'], [17, 'Reports, settings and help']] },
+  { md: 'docs/ANALYSIS.md', out: 'analysis.html', description: 'What happens between opening an email and seeing a verdict, step by step.', title: 'How Unmask analyses an email', nav: 'How it works', main: true },
+  { md: 'docs/CHECKS.md', out: 'checks.html', description: 'Every phishing check Unmask runs, how many points it adds and why.', title: 'What Unmask checks', nav: 'Checks', main: true },
+  { md: 'docs/BENCHMARK.md', out: 'benchmark.html', description: 'How many real phishing emails Unmask catches, how often it is wrong, and how that was measured.', title: 'Benchmark: how often Unmask is right', nav: 'Benchmark', main: true },
+  { md: 'docs/TEAMS.md', out: 'teams.html', description: 'Roll Unmask out to a team, school or family: ready-made policies, a shared protection list and a pilot plan.', title: 'Unmask for teams, schools and families', nav: 'Teams', main: true },
+  { md: 'docs/FILE_FORENSICS.md', out: 'files.html', description: 'How Unmask reads PDFs, Office files, archives and web pages in attachments without opening them.', title: 'Looking inside attachments', nav: 'Inside attachments' },
+  { md: 'docs/REPORTS.md', out: 'reports.html', description: 'Turn a suspicious email into a clear report for your bank, your IT team or the police.', title: 'Investigation reports', nav: 'Reports' },
+  { md: 'docs/PERMISSIONS.md', out: 'permissions.html', description: 'Every browser permission Unmask uses, what it could allow, and why nothing narrower works.', title: 'Why Unmask asks for each permission', nav: 'Permissions' },
+  { md: 'PRIVACY.md', out: 'privacy.html', description: 'What stays on your computer, what is sent, to whom and when.', title: 'Privacy policy', nav: 'Privacy' },
+  { md: 'docs/TRUST.md', out: 'trust.html', description: 'Every outside request and everything stored, on one page, for schools and companies.', title: 'Data protection sheet', nav: 'Data protection' },
+  { md: 'docs/LIMITS_AND_COSTS.md', out: 'limits.html', description: 'Unmask is free without limits. What the optional scanning services allow for free.', title: 'Free limits and costs', nav: 'Limits and costs' },
+  { md: 'CHANGELOG.md', out: 'changelog.html', description: 'What changed in each version of Unmask.', title: 'Changelog', nav: 'Changelog' },
 ];
 const LINK_MAP = {
   'USER_GUIDE.md': 'guide.html',
@@ -178,6 +186,9 @@ function layout({ title, body, current, description }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${description}">
+${current ? `<link rel="canonical" href="${SITE}${current === 'index.html' ? '' : current}">\n<meta property="og:url" content="${SITE}${current === 'index.html' ? '' : current}">` : '<meta name="robots" content="noindex">'}
+<meta property="og:site_name" content="Unmask">
+${current === 'index.html' ? `<script type="application/ld+json">${JSON.stringify(APP)}</script>` : ''}
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:image" content="https://praneeth132006.github.io/Unmask/media/og.png">
@@ -398,7 +409,7 @@ function videoSection(v) {
 }
 
 function scamCard(c) {
-  return `<article class="case reveal"><div class="case-top"><span>${html(c.brand)} · ${html(c.date)}</span><span class="case-risk">High risk ${c.score}</span></div><h3>${html(c.title)}</h3><p class="lure">${html(c.lure)}</p><ul>${c.tells.map((t) => `<li>${html(t)}</li>`).join('')}</ul><p class="lesson">${html(c.lesson)}</p><a href="${c.report}">Read the full report →</a></article>`;
+  return `<article class="case reveal"><div class="case-top"><span>${html(c.brand)} · analysed ${html(c.date)}</span><span class="case-risk">High risk ${c.score}</span></div><h3>${html(c.title)}</h3><p class="lure">${html(c.lure)}</p><ul>${c.tells.map((t) => `<li>${html(t)}</li>`).join('')}</ul><p class="lesson">${html(c.lesson)}</p><a href="${c.report}">Read the full report →</a></article>`;
 }
 
 /**
@@ -484,8 +495,8 @@ writeFileSync(join(out, '.nojekyll'), '');
 write(
   'index.html',
   layout({
-    title: 'Unmask: see what a suspicious email is really hiding',
-    description: 'Free, open-source Chrome extension that checks Gmail emails for phishing: real sender, real links, hidden text, trackers and risky attachments.',
+    title: 'Unmask: free phishing email checker for Gmail and Outlook',
+    description: 'Is this email a scam? Unmask warns you inside Gmail and Outlook, stops risky links and says why in plain words. Free, open source, checked on your computer.',
     current: 'index.html',
     // Screenshots on the home page open full size too.
     body: readFileSync(join(root, 'site', 'index.html'), 'utf8')
@@ -504,7 +515,7 @@ for (const page of PAGES) {
   const md = readFileSync(join(root, page.md), 'utf8');
   write(
     page.out,
-    layout({ title: `${page.title} · Unmask`, description: `Unmask ${page.title.toLowerCase()}.`, current: page.out, body: docPage(render(md), page.groups) }),
+    layout({ title: `${page.title} · Unmask`, description: page.description, current: page.out, body: docPage(render(md), page.groups) }),
   );
 }
 write(
@@ -513,7 +524,7 @@ write(
     title: 'Scam watch · Unmask',
     description: 'Real phishing emails taken apart by Unmask, with the tells to look for.',
     current: 'scams.html',
-    body: `<section class="page-head"><div class="wrap"><p class="kicker">Scam watch</p><h1>Real scams, taken apart.</h1><p>Real phishing emails Unmask analysed, newest first, with the tells that give each away. Only real cases from public research collections or reports whose senders agreed to publish them. Every address is defanged so nothing here can be clicked by mistake.</p></div></section><section class="page-body"><div class="wrap"><div class="watch-grid">${SCAMS.map(scamCard).join('')}</div><p class="note">For security teams: the same cases as a <a href="feeds/scam-watch.stix.json">STIX 2.1 feed</a>, also available over TAXII 2.1 from a self-hosted <a href="${REPO}/blob/main/docs/BACKEND.md#taxii-21-feed">Unmask backend</a>.</p><p class="callout">Got one Unmask missed, or got wrong? Press <strong>Was this right?</strong> in the panel. You choose exactly what is shared, and nothing is sent without you pressing Send. <a href="${REPO}/blob/main/CONTRIBUTING.md">How cases are added</a>.</p></div></section>`,
+    body: `<section class="page-head"><div class="wrap"><p class="kicker">Scam watch</p><h1>Real scams, taken apart.</h1><p>Real phishing emails Unmask analysed, latest analysis first, with the tells that give each away. Only real cases from public research collections or reports whose senders agreed to publish them. Every address is defanged so nothing here can be clicked by mistake.</p></div></section><section class="page-body"><div class="wrap"><div class="watch-grid">${SCAMS.map(scamCard).join('')}</div><p class="note">For security teams: the same cases as a <a href="feeds/scam-watch.stix.json">STIX 2.1 feed</a>, also available over TAXII 2.1 from a self-hosted <a href="${REPO}/blob/main/docs/BACKEND.md#taxii-21-feed">Unmask backend</a>.</p><p class="callout">Got one Unmask missed, or got wrong? Press <strong>Was this right?</strong> in the panel. You choose exactly what is shared, and nothing is sent without you pressing Send. <a href="${REPO}/blob/main/CONTRIBUTING.md">How cases are added</a>.</p></div></section>`,
   }),
 );
 
@@ -537,7 +548,7 @@ write('rules.html', layout({
   title: 'Community rules · Unmask',
   description: 'Scam patterns anyone can add as a small YAML file, each tested on a real-looking scam and a real email.',
   current: 'rules.html',
-  body: `${head('Community rules', 'Scam patterns anyone can add.', 'Each rule is a small YAML file. It must fire on its scam example and stay quiet on its real one, and on the 4,150 real emails of the benchmark, before it ships. <a href="${REPO}/blob/main/extension/rules/README.md">Write one</a>.')}
+  body: `${head('Community rules', 'Scam patterns anyone can add.', 'Each rule is a small YAML file. It must fire on its scam example and stay quiet on its real one, and on the 4,150 real emails of the benchmark, before it ships. <a href="' + REPO + '/blob/main/extension/rules/README.md">Write one</a>.')}
 <section class="page-body"><div class="wrap rules-grid">${RULES.map((r) => `<article class="rule reveal"><div class="case-top"><code>rule-${html(r.id)}</code><span class="sev sev-${r.severity}">${html(r.severity)} · ${r.points} pts</span></div>
 <h3>${html(r.title)}</h3><p>${html(r.plain)}</p>
 <details><summary>Its tests</summary><p class="ex-label">Must fire on</p><pre>${html(r.examples.phish)}</pre><p class="ex-label">Must stay quiet on</p><pre>${html(r.examples.legit)}</pre></details>
@@ -567,7 +578,12 @@ write('check.html', layout({
 <label class="sr-only" for="demo-text">Message to check</label><textarea id="demo-text" spellcheck="false" placeholder="Paste the message or link here"></textarea>
 <div class="demo-bar"><button type="button" class="btn btn-primary" data-demo-check>Check it</button><button type="button" class="btn btn-ghost" data-demo-paste hidden>Paste and check</button><button type="button" class="btn btn-ghost" data-install-app hidden>Add to home screen</button></div></div>
 <div class="demo-result" data-demo-result hidden aria-live="polite"></div></div>
+<h2>On an Android phone</h2>
 <div class="steps-row"><div><span class="step-n">1</span><p>Open this page on your phone and choose <b>Add to Home screen</b>.</p></div><div><span class="step-n">2</span><p>In Messages or WhatsApp, long-press a message and tap <b>Share</b>.</p></div><div><span class="step-n">3</span><p>Pick <b>Unmask</b>. The message is checked right away, on your phone.</p></div></div>
+<h2>On an iPhone</h2>
+<p>Apple doesn’t let web pages receive shared messages. Long-press the message, tap <b>Copy</b>, open this page and paste it into the box.</p>
+<h2>Yahoo, iCloud, AOL or another mail service?</h2>
+<p>Unmask’s warnings work inside Gmail and Outlook on the web. For any other mailbox, open the email’s menu, choose <b>View raw message</b>, <b>View source</b> or <b>Show original</b>, copy everything and paste it here. That includes the sender checks. If you can’t find that option, pasting the text and link still checks both.</p>
 </div></section>
 <link rel="manifest" href="manifest.webmanifest"><script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
@@ -583,7 +599,7 @@ write('outlook.html', layout({
 <section class="page-body"><div class="wrap prose-narrow">
 <h2>Install it</h2>
 <ol class="install-steps"><li>Open <a href="https://aka.ms/olksideload">Outlook’s add-in settings</a> (Outlook on the web: <b>Get add-ins → My add-ins → Add a custom add-in → Add from URL</b>).</li><li>Paste this address: <code>https://praneeth132006.github.io/Unmask/outlook/manifest.xml</code></li><li>Open any email and press <b>Check with Unmask</b>. On a phone, it is under the email’s <b>⋯</b> menu, once installed on the web.</li></ol>
-<h2>What it checks</h2><p>The sender and its authentication results, look-alike and impersonated brands, where every link really goes, wording and pressure tricks, and hidden text. Attachments are not checked in the add-in yet; the browser extension does that.</p>
+<h2>What it checks</h2><p>The sender and its authentication results, look-alike and impersonated brands, where every link really goes, wording and pressure tricks, and hidden text. Outlook only tells the add-in the names of attached files, so it warns about risky file types but can’t look inside; the browser extension can. Replies, warnings before a link opens and inbox marks are in the browser extension only.</p>
 <p class="note">Preview: the add-in is being prepared for Microsoft AppSource. Until it is listed there, install it from the address above. Work accounts may need an administrator to allow custom add-ins.</p>
 </div></section>`,
 }));
@@ -645,4 +661,18 @@ writeFileSync(
     body: '<article class="doc"><h1>Page not found</h1><p>That page does not exist. Try the <a href="index.html">home page</a> or the <a href="guide.html">user guide</a>.</p></article>',
   }).replace('<head>\n', '<head>\n<base href="/Unmask/">\n'),
 );
+// Search engines find the pages here. The address has to be given to them by hand: robots.txt only works at a site's root.
+const pages = readdirSync(out).filter((f) => f.endsWith('.html') && f !== '404.html').sort();
+writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((f) => `  <url><loc>${SITE}${f === 'index.html' ? '' : f}</loc></url>`).join('\n')}\n</urlset>\n`);
+
+// A page, picture or section that a link points to but isn't there fails the build.
+const ids = Object.fromEntries(pages.map((f) => [f, new Set([...readFileSync(join(out, f), 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
+const broken = pages.flatMap((f) => [...readFileSync(join(out, f), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => {
+  if (u.includes('${')) return true;
+  if (/^(?:[a-z]+:|\/\/)/i.test(u)) return false;
+  const [path, hash] = u.replace(/&amp;/g, '&').split('#');
+  const target = decodeURIComponent(path.split('?')[0]) || f;
+  return !existsSync(join(out, target)) || (hash && ids[target] && !ids[target].has(decodeURIComponent(hash)));
+}).map((u) => `${f} → ${u}`));
+if (broken.length) { console.error(`Broken links:\n${broken.join('\n')}`); process.exit(1); }
 console.log(`site built: ${['index.html', 'scams.html', 'lessons.html', 'rules.html', 'domain.html', 'check.html', 'outlook.html', ...PAGES.map((p) => p.out), '404.html'].join(', ')} (${WEBP.size} WebP images)`);

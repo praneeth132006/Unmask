@@ -42,6 +42,7 @@ async function run(root: HTMLElement, text: string, show = false) {
     </div>
     ${s.reasons.length ? `<ul class="demo-reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     <p class="demo-action">${esc(s.action)}</p>
+    ${report.unchecked?.length ? `<p class="demo-note"><b>Not everything could be checked.</b> ${report.unchecked.map(esc).join(' ')}</p>` : ''}
     ${b.raised.length || b.lowered.length ? `<details class="demo-why"><summary>Why the score is ${report.score}</summary><ul>${[...b.raised, ...b.lowered]
       .map((p) => `<li><span>${esc(p.title)}</span><b class="${p.points > 0 ? 'up' : 'down'}">${p.points > 0 ? '+' : '−'}${Math.abs(p.points)}</b><i style="width:${Math.max(4, (Math.abs(p.points) / max) * 100)}%" class="${p.points > 0 ? 'up' : 'down'}"></i></li>`)
       .join('')}</ul></details>` : ''}
