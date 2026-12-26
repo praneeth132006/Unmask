@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 import { targetHint } from '../targets';
 import { lessonFor, LESSONS_URL } from '../../core/lessons';
 import { plainSummary } from '../../core/plain';
-import { concernsHeading, trackerChipLabel, verdictLabel } from '../../core/facts';
+import { concernsHeading, isNotChecked, trackerChipLabel, verdictLabel } from '../../core/facts';
 import { hypotheses, limitations } from '../../core/assessment';
 
 const VERDICT = {
@@ -38,6 +38,8 @@ const VERDICT = {
   },
 } as const;
 
+const NOT_CHECKED = { ring: 'var(--text-3)', text: 'text-[var(--text)]', bg: 'bg-[var(--surface-2)]', border: 'border-[var(--border-strong)]' };
+
 function ScoreRing({ score, color }: { score: number; color: string }) {
   const r = 24;
   const c = 2 * Math.PI * r;
@@ -63,14 +65,14 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
 }
 
 export function VerdictCard({ report }: { report: Report }) {
-  const v = VERDICT[report.verdict];
+  const v = isNotChecked(report) ? NOT_CHECKED : VERDICT[report.verdict];
   const label = verdictLabel(report);
-  const note = label === 'Low risk' ? 'Nothing typical of phishing. A few minor points are listed below; they are worth knowing, not alarming.' : v.note;
+  const note = label === 'Low risk' ? 'Nothing typical of phishing. A few minor points are listed below; they are worth knowing, not alarming.' : 'note' in v ? v.note : report.notChecked;
   const from = report.email.from;
   return (
     <div className={`rounded-xl border ${v.border} ${v.bg} p-3`}>
       <div className="flex items-center gap-3">
-        <ScoreRing score={report.score} color={v.ring} />
+        {isNotChecked(report) ? <span className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border-[6px] border-[var(--border)] text-xl font-bold text-[var(--text-2)]" aria-hidden="true">?</span> : <ScoreRing score={report.score} color={v.ring} />}
         <div className="min-w-0">
           <div className={`text-[15px] font-semibold ${v.text}`}>{label}</div>
           <p className="mt-0.5 text-xs leading-snug text-[var(--text-2)]">{note}</p>
@@ -228,7 +230,7 @@ export function AssessmentCard({ report }: { report: Report }) {
 /** "In plain words": the verdict as an everyday sentence, its reasons, and what to do. */
 export function PlainCard({ report }: { report: Report }) {
   const p = plainSummary(report);
-  const tone = report.verdict === 'high' ? 'var(--bad)' : report.verdict === 'suspicious' ? 'var(--warn)' : 'var(--good)';
+  const tone = report.verdict === 'high' ? 'var(--bad)' : report.verdict === 'suspicious' ? 'var(--warn)' : isNotChecked(report) ? 'var(--text)' : 'var(--good)';
   return (
     <Card className="mt-3" aria-label="In plain words">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">In plain words</div>
@@ -294,9 +296,32 @@ export function Overview({
       <ScoreBreakdownCard report={report} />
     </>
   );
+  if (isNotChecked(report)) return <PlainCard report={report} />;
   return (
     <div>
       <PlainCard report={report} />
+      {report.unchecked && (
+        <Card className="mt-3" aria-label="What Unmask couldn’t check">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Not checked</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--text-2)]">
+            {report.unchecked.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {report.attachedEmails?.map((a) => (
+        <Card key={a.filename + a.report.email.subject} className="mt-3" aria-label="Attached email">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Attached email: {verdictLabel(a.report)}</div>
+          <p className="mt-1 text-xs font-medium">{a.report.email.subject || a.filename}</p>
+          {a.report.email.from && <p className="break-all font-mono text-[11px] text-[var(--text-2)]">{a.report.email.from.address}</p>}
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--text-2)]">
+            {plainSummary(a.report).reasons.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </Card>
+      ))}
       <ShareCard report={report} />
       <RadarReport report={report} />
       <div className="mt-3">
