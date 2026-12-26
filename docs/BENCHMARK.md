@@ -6,10 +6,10 @@ A phishing checker is only useful if it catches phishing **and** stays quiet on 
 
 | | Emails | Result |
 |---|---|---|
-| Phishing Unmask was never tuned on ([phishing_pot](https://github.com/rf-peixoto/phishing_pot)) | 400 | **82.5% caught** (330; likely 78.5 to 85.9%): 150 High risk, 180 Suspicious |
+| Phishing Unmask was never tuned on ([phishing_pot](https://github.com/rf-peixoto/phishing_pot)) | 400 | **82.5% caught** (330; likely 78.5 to 85.9%): 149 High risk, 181 Suspicious |
 | Phishing used while improving the checks (same collection) | 400 | **90% caught** (360; likely 86.7 to 92.6%): 219 High risk, 141 Suspicious |
-| Real legitimate email from 2002 ([SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/)) | 4,150 | **6.2% false alarms** (259; likely 5.5 to 7%): 18 High risk, 241 Suspicious |
-| Speed | 4,950 | median 1.5 ms per email, slowest 507 ms, 0 errors |
+| Real legitimate email from 2002 ([SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/)) | 4,150 | **6.2% false alarms** (258; likely 5.5 to 7%): 18 High risk, 240 Suspicious |
+| Speed | 4,950 | median 1.5 ms per email, slowest 499 ms, 0 errors |
 
 **The first row is the one to quote.** Those emails were never looked at while checks were written, so they are the closest thing here to scams you haven't received yet. The second set was used to find and fix misses, so it flatters Unmask.
 
@@ -23,7 +23,7 @@ Counting near-identical emails of one mass mailing once: 312 of 382 campaigns ca
 |---|---|---|---|
 | `easy_ham` | 2,500 | 4% (101) | 0.1% (2) |
 | `easy_ham_2` | 1,400 | 3.1% (43) | 0.1% (2) |
-| `hard_ham` | 250 | 38.8% (97) | 5.6% (14) |
+| `hard_ham` | 250 | 38.4% (96) | 5.6% (14) |
 
 `hard_ham` is marketing mail that looks like spam. Most of the false alarms come from it.
 
