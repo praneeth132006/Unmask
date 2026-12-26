@@ -63,3 +63,13 @@ describe('remembering a sender', () => {
     expect((await loadOwnProtection()).contacts[0]!.addresses).toEqual(['tom.hill@outlook.com']);
   }, 15_000);
 });
+
+it('scripts inside mail pages never load the API keys, old or new', async () => {
+  Object.assign(store, { 'unmask:settings': { settingsVersion: 2, urlscanApiKey: 'OLDKEY' } });
+  const before = await loadSettings({ withKeys: false });
+  expect(before).toMatchObject({ canPreview: true, urlscanApiKey: '' });
+  expect((await loadSettings()).urlscanApiKey).toBe('OLDKEY');
+  await patchSettings({ vtApiKey: 'VT' });
+  expect(JSON.stringify(store["unmask:settings"])).not.toMatch(/OLDKEY|"VT"/);
+  expect(await loadSettings()).toMatchObject({ urlscanApiKey: 'OLDKEY', vtApiKey: 'VT', canPreview: true });
+});

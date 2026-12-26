@@ -6,6 +6,8 @@ export interface Settings {
   vtApiKey: string;
   /** Free key from urlscan.io → settings → API keys. */
   urlscanApiKey: string;
+  /** A urlscan.io key is saved. All that the scripts inside mail pages need to know about it. */
+  canPreview: boolean;
   /** Free key from hybrid-analysis.com → profile → API key (needs a vetted account). Only file hashes are sent. */
   hybridApiKey: string;
   /** Free Auth-Key from auth.abuse.ch, used for MalwareBazaar and URLhaus lookups. */
@@ -86,6 +88,7 @@ export async function setLookups(patch: Partial<Pick<Settings, 'autoDomainAge' |
 export const DEFAULT_SETTINGS: Settings = {
   vtApiKey: '',
   urlscanApiKey: '',
+  canPreview: false,
   hybridApiKey: '',
   abuseChKey: '',
   backendUrl: '',
@@ -172,17 +175,28 @@ export function applyCachedTheme(): void {
 export const SETTINGS_KEY = 'unmask:settings';
 const KEY = SETTINGS_KEY;
 
-async function loadOwnSettings(): Promise<Settings> {
+/** API keys are kept apart, so the scripts running inside Gmail and Outlook never load them. */
+export const KEYS_KEY = 'unmask:keys';
+const SECRET = ['vtApiKey', 'urlscanApiKey', 'hybridApiKey', 'abuseChKey'] as const;
+type Keys = Pick<Settings, (typeof SECRET)[number]>;
+
+const keysOf = (s: Settings) => Object.fromEntries(SECRET.map((k) => [k, s[k]])) as Keys;
+const NO_KEYS = keysOf(DEFAULT_SETTINGS);
+
+async function loadOwnSettings(withKeys = true): Promise<Settings> {
   const stored = await browser.storage.local.get(KEY);
   const { settings, changed } = migrateSettings(stored[KEY] as Partial<Settings> | undefined);
   if (changed) await browser.storage.local.set({ [KEY]: settings });
   delete settings.org;
-  return settings;
+  if (!withKeys) return { ...settings, canPreview: settings.canPreview || settings.urlscanApiKey !== '', ...NO_KEYS };
+  // Version 0.7 and earlier kept the keys with the other settings; the next save moves them.
+  const keys = (await browser.storage.local.get(KEYS_KEY))[KEYS_KEY] as Partial<Keys> | undefined;
+  return { ...settings, ...(keys ?? {}) };
 }
 
 /** The settings to act on: the user's own, with anything the organisation fixed on top. */
-export async function loadSettings(): Promise<Settings> {
-  const [own, org] = await Promise.all([loadOwnSettings(), loadPolicy()]);
+export async function loadSettings({ withKeys = true } = {}): Promise<Settings> {
+  const [own, org] = await Promise.all([loadOwnSettings(withKeys), loadPolicy()]);
   return { ...own, ...org.settings, org };
 }
 
@@ -217,7 +231,8 @@ export async function patchSettings(patch: Partial<Settings>): Promise<Settings>
     const next = { ...(await loadOwnSettings()), ...allowed };
     for (const k of TRIMMED) next[k] = next[k].trim();
     next.backendUrl = next.backendUrl.replace(/\/+$/, '');
-    await saveLocal({ [KEY]: next });
+    next.canPreview = next.urlscanApiKey !== '';
+    await saveLocal({ [KEY]: { ...next, ...NO_KEYS }, [KEYS_KEY]: keysOf(next) });
     return { ...next, ...org.settings, org };
   });
 }
@@ -225,7 +240,7 @@ export async function patchSettings(patch: Partial<Settings>): Promise<Settings>
 /** Calls back with the settings whenever any page changes them. Returns a function that stops listening. */
 export function onSettingsChanged(fn: (s: Settings) => void): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-    if ((area === 'local' && changes[KEY]) || area === 'managed') void loadSettings().then(fn);
+    if ((area === 'local' && (changes[KEY] || changes[KEYS_KEY])) || area === 'managed') void loadSettings().then(fn);
   };
   browser.storage.onChanged.addListener(listener);
   return () => browser.storage.onChanged.removeListener(listener);

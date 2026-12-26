@@ -3,7 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { PEEK_KEY, type PendingPeek } from '../src/lib/messages';
 import type { AnalyzeRequest, AnalyzeResponse, BackgroundFetchRequest, BackgroundFetchResponse, OpenPanelRequest, PreviewLinkRequest, PreviewLinkResponse, TraceRequest, TraceResponse } from '../src/lib/messages';
-import { loadSettings, serviceOff, SETTINGS_KEY } from '../src/lib/settings';
+import { loadSettings, patchSettings, serviceOff, SETTINGS_KEY } from '../src/lib/settings';
 import { syncLoginGuard } from '../src/lib/loginGuardSetup';
 import { fetchScreenshot, scanUrl, UrlscanPending } from '../src/integrations/urlscan';
 import { isOutlookUrl } from '../src/lib/outlookDom';
@@ -112,6 +112,8 @@ export default defineBackground(() => {
     refreshIfStale();
   });
 
+  // Moves API keys saved by an older version out of the settings that mail pages read.
+  void patchSettings({}).catch(() => {});
   // "Warn on fake sign-in pages anywhere": the content script is registered only while it's on.
   const syncGuard = () => void loadSettings().then((st) => syncLoginGuard(st.loginGuard));
   syncGuard();
