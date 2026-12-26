@@ -201,7 +201,7 @@ export async function analyzeOoxml(bytes: Uint8Array): Promise<OoxmlAnalysis> {
   if (GENERATORS.test(`${metadata.Application ?? ''} ${metadata.Creator ?? ''}`)) add({ id: 'office-generated', severity: 'info', title: `Created by a document library: ${metadata.Application ?? metadata.Creator}`, plain: 'Made by software that builds documents automatically, as mass-mailed lures are. Many legitimate reports are built this way too.' });
 
   return {
-    report: { app, parts: names.length, metadata, externalRefs: externalRefs.slice(0, 60), fields: fields.slice(0, 60), macros, embedded, activeX, hiddenSheets, hiddenSlides, textPreview, lurePhrases },
+    report: { app, parts: names.length, metadata, externalRefs: externalRefs.slice(0, 60), fields: fields.slice(0, 60), macros, embedded, activeX, hiddenSheets, hiddenSlides, textPreview, pageText: fullText.replace(/\s+/g, ' ').trim().slice(0, 20_000), lurePhrases },
     anomalies,
     links,
     iocs: { ...EMPTY_IOCS(), ...found.iocs },

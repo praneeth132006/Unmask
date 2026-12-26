@@ -102,7 +102,11 @@ export function summariseAuth(email: ParsedEmail, hops: DeliveryHop[] = delivery
   // Your provider prepends its own header, so the first one written by it is the one to trust.
   // Otherwise prefer the big providers' headers in case a relay added one above.
   const mine = providerOrgs(hops);
+  // Microsoft 365 writes its result without naming a server. It is always the topmost one, so a header
+  // further down that does name Microsoft was put there by the sender.
+  const unnamed = headers[0] && !authServer(headers[0]) && mine.some((d) => sameProvider(d, 'outlook.com')) ? headers[0] : undefined;
   const preferred =
+    unnamed ??
     headers.find((h) => {
       const server = authServer(h);
       return !!server && mine.some((d) => sameProvider(registrableDomain(server), d));
@@ -123,6 +127,12 @@ export function summariseAuth(email: ParsedEmail, hops: DeliveryHop[] = delivery
   };
   if (!preferred) {
     summary.spf = summary.dkim = summary.dmarc = 'unknown';
+    // Some providers write only this older header, at the top, when they receive the email.
+    const received = getHeaders(email, 'received-spf')[0];
+    if (received && hops.some((h) => h.trusted)) {
+      summary.spf = normalise(received.trim().split(/[\s(;]/)[0]);
+      summary.spfDomain = domainOf(received.match(/(?:domain of|envelope-from=)\s*"?<?([^\s>";]+)/i)?.[1]);
+    }
     return summary;
   }
 
@@ -209,7 +219,8 @@ export function analyzeAuth(email: ParsedEmail, hops: DeliveryHop[] = deliveryPa
     findings.push({
       id: 'dmarc-fail',
       category: 'auth',
-      severity: 'high',
+      // A well-known company signs its mail, so an unsigned email using its exact address is forged. A forward keeps a trace.
+      severity: brandOwningDomain(registrableDomain(fromDomain)) && auth.dkim !== 'pass' && !getHeaders(email, 'arc-seal').length && !getHeaders(email, 'list-id').length ? 'critical' : 'high',
       points: 30,
       title: 'Failed DMARC: the sender domain did not authorise this email',
       detail: `The domain in the From address (${auth.dmarcDomain ?? fromDomain}) could not be verified. Spoofed emails fail this check.`,
@@ -219,7 +230,8 @@ export function analyzeAuth(email: ParsedEmail, hops: DeliveryHop[] = deliveryPa
       id: 'dmarc-pass',
       category: 'auth',
       severity: 'good',
-      points: -10,
+      // Anyone can verify a domain they bought, so it counts for more on a domain that belongs to a known organisation.
+      points: brandOwningDomain(registrableDomain(fromDomain)) ? -10 : -5,
       title: `DMARC passed for ${auth.dmarcDomain ?? fromDomain}`,
       detail: 'The email really came from the domain shown in the From address. Note: scammers can pass DMARC on domains they own, so also check the domain itself.',
     });

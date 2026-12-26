@@ -66,6 +66,71 @@ export const BRANDS: Brand[] = [
   { name: 'Airtel', keywords: ['airtel'], domains: ['airtel.in', 'airtel.com'] },
   { name: 'Jio', keywords: ['jio', 'reliance jio'], domains: ['jio.com', 'ril.com'] },
   { name: 'Income Tax India', keywords: ['incometax', 'income tax department'], domains: ['incometax.gov.in', 'incometaxindia.gov.in'] },
+  // By country. Each domain is the organisation’s own site; corrections are welcome.
+  { name: 'Royal Mail', keywords: ['royal mail', 'royalmail'], domains: ['royalmail.com', 'royalmail.co.uk'] },
+  { name: 'Evri', keywords: ['evri'], domains: ['evri.com', 'myhermes.co.uk'] },
+  { name: 'DPD', keywords: ['dpd'], domains: ['dpd.com', 'dpd.co.uk', 'dpd.de', 'dpdgroup.co.uk', 'dpdlocal.co.uk', 'dpd.fr', 'dpd.nl', 'dpd.ie'] },
+  { name: 'HMRC', keywords: ['hmrc', 'hm revenue customs'], domains: ['gov.uk', 'service.gov.uk'] },
+  { name: 'Companies House', keywords: ['companies house'], domains: ['gov.uk', 'companieshouse.gov.uk'] },
+  { name: 'NHS', keywords: ['nhs'], domains: ['nhs.uk', 'nhs.net', 'gov.uk'] },
+  { name: 'DVLA', keywords: ['dvla'], domains: ['gov.uk', 'dvla.gov.uk'] },
+  { name: 'Barclays', keywords: ['barclays'], domains: ['barclays.co.uk', 'barclays.com', 'barclaycard.co.uk', 'barclays', 'barclaysus.com'] },
+  { name: 'Lloyds Bank', keywords: ['lloyds bank', 'lloydsbank'], domains: ['lloydsbank.co.uk', 'lloydsbank.com', 'lloydsbanking.com', 'lloydsbankinggroup.com'] },
+  { name: 'NatWest', keywords: ['natwest'], domains: ['natwest.com', 'natwest.co.uk'] },
+  { name: 'Santander', keywords: ['santander'], domains: ['santander.co.uk', 'santander.com', 'santander.es', 'santander.com.br', 'santander.com.mx', 'santander.pt', 'santanderbank.com', 'santander.de', 'santander.pl'] },
+  { name: 'Halifax bank', keywords: ['halifax bank'], domains: ['halifax.co.uk'] },
+  { name: 'Monzo', keywords: ['monzo'], domains: ['monzo.com'] },
+  { name: 'Social Security', keywords: ['social security administration'], domains: ['ssa.gov'] },
+  { name: 'Medicare', keywords: ['medicare'], domains: ['medicare.gov', 'cms.gov', 'hhs.gov', 'servicesaustralia.gov.au'] },
+  { name: 'Australia Post', keywords: ['australia post', 'auspost'], domains: ['auspost.com.au'] },
+  { name: 'Canada Post', keywords: ['canada post'], domains: ['canadapost.ca', 'canadapost-postescanada.ca'] },
+  { name: 'Xero', keywords: ['xero'], domains: ['xero.com'] },
+  { name: 'QuickBooks / Intuit', keywords: ['quickbooks', 'intuit', 'turbotax'], domains: ['intuit.com', 'quickbooks.com', 'turbotax.com', 'mailchimp.com'] },
+  { name: 'Stripe', keywords: ['stripe'], domains: ['stripe.com'] },
+  { name: 'GoCardless', keywords: ['gocardless'], domains: ['gocardless.com'] },
+  { name: 'Shopify', keywords: ['shopify'], domains: ['shopify.com', 'shopifyemail.com', 'myshopify.com'] },
+  { name: 'GoDaddy', keywords: ['godaddy'], domains: ['godaddy.com', 'secureserver.net'] },
+  { name: 'Booking.com', keywords: ['booking com'], domains: ['booking.com', 'bstatic.com'] },
+  { name: 'Airbnb', keywords: ['airbnb'], domains: ['airbnb.com', 'airbnb.co.uk', 'airbnb.co.in'] },
+  { name: 'Etsy', keywords: ['etsy'], domains: ['etsy.com'] },
+  { name: 'India Post', keywords: ['india post', 'indiapost'], domains: ['indiapost.gov.in', 'indiapost.in'] },
+  { name: 'UIDAI / Aadhaar', keywords: ['uidai', 'aadhaar'], domains: ['uidai.gov.in'] },
+  { name: 'FASTag / NHAI', keywords: ['fastag', 'nhai'], domains: ['nhai.gov.in', 'nhai.org', 'ihmcl.com', 'ihmcl.co.in', 'npci.org.in', 'nhaifastag.com'] },
+  { name: 'NPCI / UPI', keywords: ['npci'], domains: ['npci.org.in', 'bhimupi.org.in'] },
+  { name: 'Kotak Bank', keywords: ['kotak'], domains: ['kotak.com', 'kotak.bank.in', 'kotaksecurities.com'] },
+  { name: 'Punjab National Bank', keywords: ['punjab national bank'], domains: ['pnb.co.in', 'pnbindia.in', 'pnb.bank.in', 'netpnb.com'] },
+  { name: 'Bank of Baroda', keywords: ['bank of baroda'], domains: ['bankofbaroda.in', 'bankofbaroda.com', 'bankofbaroda.co.in', 'bankofbaroda.bank.in'] },
+  { name: 'Canara Bank', keywords: ['canara bank'], domains: ['canarabank.com', 'canarabank.in', 'canarabank.bank.in'] },
+  { name: 'IRCTC', keywords: ['irctc'], domains: ['irctc.co.in', 'irctc.com'] },
+  { name: 'LIC', keywords: ['life insurance corporation', 'lic of india'], domains: ['licindia.in', 'licindia.com'] },
+  { name: 'EPFO', keywords: ['epfo'], domains: ['epfindia.gov.in'] },
+  { name: 'Correos', keywords: ['correos'], domains: ['correos.es', 'correos.com', 'correosexpress.com', 'correosdemexico.gob.mx', 'correos.cl', 'correos.go.cr'] },
+  { name: 'Agencia Tributaria', keywords: ['agencia tributaria'], domains: ['agenciatributaria.gob.es', 'agenciatributaria.es'] },
+  { name: 'BBVA', keywords: ['bbva'], domains: ['bbva.es', 'bbva.com', 'bbva.mx'] },
+  { name: 'CaixaBank', keywords: ['caixabank'], domains: ['caixabank.es', 'caixabank.com'] },
+  { name: 'Mercado Libre', keywords: ['mercado libre', 'mercadolibre', 'mercado livre', 'mercadolivre', 'mercado pago', 'mercadopago'], domains: ['mercadolibre.com', 'mercadolibre.com.mx', 'mercadolibre.com.ar', 'mercadolivre.com.br', 'mercadolivre.com', 'mercadopago.com', 'mercadopago.com.br', 'mercadopago.com.mx', 'mercadopago.com.ar'] },
+  { name: 'Nubank', keywords: ['nubank'], domains: ['nubank.com.br', 'nu.com.mx', 'nu.com.co', 'nu.bank'] },
+  { name: 'Itaú', keywords: ['itau'], domains: ['itau.com.br', 'itau-unibanco.com.br', 'itau.com', 'itaucard.com.br'] },
+  { name: 'Bradesco', keywords: ['bradesco'], domains: ['bradesco', 'banco.bradesco', 'bradesco.com.br', 'bradesco.com', 'bradescard.com.br', 'bradescoseguros.com.br'] },
+  { name: 'Banco do Brasil', keywords: ['banco do brasil'], domains: ['bb.com.br'] },
+  { name: 'Correios', keywords: ['correios'], domains: ['correios.com.br'] },
+  { name: 'Sparkasse', keywords: ['sparkasse'], domains: ['sparkasse.de', 'sparkasse.at', 's-payment.com', 'berliner-sparkasse.de', 'dsgv.de'] },
+  { name: 'Deutsche Post', keywords: ['deutsche post'], domains: ['deutschepost.de', 'dhl.de', 'dhl.com', 'dpdhl.com'] },
+  { name: 'Commerzbank', keywords: ['commerzbank'], domains: ['commerzbank.de', 'commerzbank.com'] },
+  { name: 'Assurance Maladie', keywords: ['assurance maladie', 'ameli'], domains: ['ameli.fr', 'assurance-maladie.fr', 'info.ameli.fr'] },
+  { name: 'La Poste', keywords: ['la poste', 'laposte', 'chronopost', 'colissimo'], domains: ['laposte.fr', 'laposte.net', 'laposte.info', 'chronopost.fr', 'colissimo.fr', 'chronopost.com', 'labanquepostale.fr'] },
+  { name: 'Crédit Agricole', keywords: ['credit agricole'], domains: ['credit-agricole.fr', 'ca-paris.fr', 'credit-agricole.com'] },
+  { name: 'BNP Paribas', keywords: ['bnp paribas'], domains: ['bnpparibas.com', 'bnpparibas.net', 'bnpparibas', 'bnpparibasfortis.be'] },
+  { name: 'Poste Italiane', keywords: ['poste italiane', 'posteitaliane', 'postepay'], domains: ['poste.it', 'posteitaliane.it', 'postepay.it'] },
+  { name: 'Intesa Sanpaolo', keywords: ['intesa sanpaolo', 'intesasanpaolo'], domains: ['intesasanpaolo.com'] },
+  { name: 'PostNL', keywords: ['postnl'], domains: ['postnl.nl', 'postnl.com', 'postnl.be'] },
+  { name: 'BCA', keywords: ['klikbca', 'bank central asia'], domains: ['bca.co.id', 'klikbca.com'] },
+  { name: 'Tokopedia', keywords: ['tokopedia'], domains: ['tokopedia.com'] },
+  { name: 'Shopee', keywords: ['shopee'], domains: ['shopee.com', 'shopee.co.id', 'shopee.sg', 'shopee.com.my', 'shopee.ph', 'shopee.vn', 'shopee.co.th', 'shopee.com.br', 'shopeemobile.com'] },
+  { name: 'Rakuten', keywords: ['rakuten'], domains: ['rakuten.co.jp', 'rakuten.com', 'rakuten-card.co.jp', 'rakuten-bank.co.jp', 'rakuten.ne.jp'] },
+  { name: 'JCB', keywords: ['jcb card'], domains: ['jcb.co.jp', 'jcb.jp', 'jcbcard.jp', 'jcb.com'] },
+  { name: 'Aramex', keywords: ['aramex'], domains: ['aramex.com', 'aramex.net'] },
+  { name: 'Al Rajhi Bank', keywords: ['al rajhi', 'alrajhi'], domains: ['alrajhibank.com.sa', 'alrajhibank.com'] },
 ];
 
 /**
@@ -73,10 +138,10 @@ export const BRANDS: Brand[] = [
  * "zoom"). On their own they say nothing: Chase Thompson, apple-farm.com and
  * a "zoom call" are not impersonation. They only count with context.
  */
-export const COMMON_WORD_KEYWORDS = new Set(['apple', 'outlook', 'amazon', 'meta', 'messenger', 'twitter', 'chase', 'adobe', 'steam', 'zoom', 'slack', 'ups', 'wise', 'citi', 'jio', 'meta']);
+export const COMMON_WORD_KEYWORDS = new Set(['apple', 'outlook', 'amazon', 'meta', 'messenger', 'twitter', 'chase', 'adobe', 'steam', 'zoom', 'slack', 'ups', 'wise', 'citi', 'jio', 'evri', 'stripe', 'monzo', 'kotak', 'medicare', 'nhs', 'shopee']);
 
 /** Words that make a name or domain sound like an official account or a login page. */
-export const OFFICIAL_CONTEXT = /\b(bank|banking|support|security|secure|account|accounts|team|service|services|alert|alerts|billing|payment|payments|notification|notifications|customer|care|verify|verification|official|id|help|helpdesk|login|signin|sign in|update|noreply|no reply|admin|center|centre|wallet|refund|kyc|invoice|delivery|tracking|store|card|cards|prime|pay|online)\b/i;
+export const OFFICIAL_CONTEXT = /\b(bank|banking|support|security|secure|account|accounts|team|service|services|alert|alerts|billing|payment|payments|notification|notifications|customer|care|verify|verification|official|id|help|helpdesk|login|signin|sign in|update|noreply|no reply|admin|center|centre|wallet|refund|kyc|invoice|delivery|tracking|store|card|cards|prime|pay|online|kundenservice|kundendienst|sicherheit|konto|soporte|servicio|seguridad|cuenta|suporte|atendimento|seguran[cç]a|conta|assistance|service client|s[eé]curit[eé]|compte|assistenza|sicurezza|klantenservice|layanan)\b|(?:サポート|お客様|カスタマー|サービス|सेवा|सुरक्षा|خدمة|أمان|שירות)/i;
 
 export function isBrandDomain(brand: Brand, registrable: string): boolean {
   if (brand.domains.some((d) => registrable === d || registrable.endsWith(`.${d}`))) return true;
@@ -117,6 +182,8 @@ export function brandsMentionedIn(text: string): Brand[] {
     b.keywords.some((k) => {
       const words = k.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       if (COMMON_WORD_KEYWORDS.has(words)) {
+        // "Amazon.co.jp", "Apple.com": the name with a web ending claims to be the company.
+        if (new RegExp(`(?:^|[^a-z0-9-])${words}\\.(?:com?|net|org|[a-z]{2})(?:\\.[a-z]{2})?(?![a-z0-9-])`, 'i').test(text)) return true;
         const alone = hay.trim() === words || hay.trim() === b.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
         return hay.includes(` ${words} `) && (alone || official);
       }

@@ -102,6 +102,10 @@ export interface PdfReport {
   embedded: PdfEmbedded[];
   /** Approximate text on the pages, to see what the lure says. */
   textPreview: string;
+  /** What the pages say, for the payment and callback checks. */
+  pageText?: string;
+  /** The pages hold no readable text: usually a scan or picture. */
+  noText?: boolean;
   /** Object streams were unpacked to look for hidden keywords. */
   objectStreamsUnpacked: number;
 }
@@ -164,6 +168,7 @@ export interface OoxmlReport {
   hiddenSlides: number;
   /** Starts of the visible text, to read what the lure says. */
   textPreview: string;
+  pageText?: string;
   /** Phrases such as "Enable Editing" that push people to switch protection off. */
   lurePhrases: string[];
 }

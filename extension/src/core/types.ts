@@ -266,6 +266,8 @@ export interface Report {
   notChecked?: string;
   /** Parts that weren't checked, each a plain sentence. */
   unchecked?: string[];
+  /** Bank accounts the email or its files ask to be paid into. */
+  payees?: import('../analyzers/payee').PayeeAccount[];
   /** Emails attached to this one ("forward as attachment"), analyzed the same way. */
   attachedEmails?: { filename: string; report: Report }[];
 }

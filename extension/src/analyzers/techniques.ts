@@ -8,8 +8,8 @@ import type { AttachmentInfo, AuthSummary, Finding, LinkInfo, ParsedEmail } from
 import { registrableDomain } from '../lib/domain';
 import { brandOwningDomain, FREE_MAIL_DOMAINS } from './brands';
 
-const PHONE = /(?:\+?1[\s.-]?)?\(?\b[2-9]\d{2}\)?[\s.-]\d{3}[\s.-]\d{4}\b|\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]\d{2,4}){2,4}\b|\b1[\s-]?8(?:00|33|44|55|66|77|88)[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
-const CALL = /\b(call|contact|reach|dial|phone|ring)\b[^.!?\n]{0,40}\b(us|support|helpline|help ?desk|billing|team|department|immediately|toll[- ]?free|customer care|representative|agent|number)\b|\b(toll[- ]?free|helpline|customer care) (number|no\.?)\b/i;
+const PHONE = /(?:\+?1[\s.-]?)?\(?\b[2-9]\d{2}\)?[\s.-]\d{3}[\s.-]\d{4}\b|\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]\d{2,4}){2,4}\b|\b1[\s-]?8(?:00|33|44|55|66|77|88)[\s.-]?\d{3}[\s.-]?\d{4}\b|(?<![\d.,₹$€£])\b[6-9]\d{4}[\s-]?\d{5}\b(?![\d.,])/g;
+const CALL = /\b(call|contact|connect|reach|dial|phone|ring|speak to|talk to)\b[^.!?\n]{0,40}\b(us|support|helpline|help ?desk|billing|team|department|immediately|toll[- ]?free|customer care|representative|agent|number)\b|\b(toll[- ]?free|helpline|customer care) (number|no\.?)\b/i;
 const BILLING = /\b(subscription|renew(al|ed)?|auto[- ]?renew(al)?|order|invoice|purchase[sd]?|charged|debited|transaction|receipt|membership|billing|payment)\b/i;
 const DISPUTE = /\b(cancel(lation)?|refund|dispute|not you|did ?n[o']?t (make|authori[sz]e|recogni[sz]e)|unauthori[sz]ed|if this (wasn'?t|was not) you)\b/i;
 const AMOUNT = /(?:[$€£₹]\s?\d[\d,]*(?:\.\d{2})?|\b\d[\d,]*\.\d{2}\s?(?:usd|eur|gbp|inr)\b)/i;
@@ -36,13 +36,15 @@ export function callbackFindings(email: ParsedEmail, visibleText: string, auth: 
   const verifiedBrand = auth.dmarc === 'pass' && brandOwningDomain(fromOrg) && !PLATFORMS.has(fromOrg) && !FREE_MAIL_DOMAINS.has(fromOrg);
   // "Call us if you didn't make this charge" from a sender that can't be verified is the whole scam.
   const disputed = DISPUTE.test(text);
+  // Ordinary invoices carry an amount and a phone number too; from a verified company that alone proves little.
+  const ordinary = !disputed && auth.dmarc === 'pass' && !FREE_MAIL_DOMAINS.has(fromOrg);
   return [
     {
       id: 'callback-phishing',
       category: 'content',
-      severity: verifiedBrand ? 'low' : disputed ? 'critical' : 'high',
-      points: verifiedBrand ? 3 : disputed ? 30 : 22,
-      title: verifiedBrand ? 'Asks you to phone about a charge' : 'Callback scam: tells you to phone about a charge you didn\'t make',
+      severity: verifiedBrand || ordinary ? 'low' : disputed ? 'critical' : 'high',
+      points: verifiedBrand ? 3 : ordinary ? 6 : disputed ? 30 : 22,
+      title: verifiedBrand || ordinary ? 'Asks you to phone about a charge' : 'Callback scam: tells you to phone about a charge you didn\'t make',
       detail: `It mentions ${signs.amount ? `a charge of ${signs.amount}` : 'a charge or renewal'} and asks you to call ${signs.phones.slice(0, 2).join(' or ')}. ${verifiedBrand ? 'It comes from the company\'s verified domain, but still look the number up on their official website.' : 'There is no link to click: the scam happens on the phone, where "support" talks you into a refund that installs remote-control software or takes your bank details.'}`,
       plain: verifiedBrand ? undefined : 'It wants you to call a phone number, where scammers pretend to be support.',
       target: { kind: 'text', phrases: signs.phones },
@@ -53,7 +55,7 @@ export function callbackFindings(email: ParsedEmail, visibleText: string, auth: 
 /** Services that send genuine emails carrying text written by whoever used them: invoices, shares, invites. */
 export const PLATFORMS = new Set([
   'paypal.com', 'docusign.net', 'docusign.com', 'intuit.com', 'quickbooks.com', 'squareup.com', 'square.com', 'freshbooks.com', 'xero.com', 'waveapps.com', 'zohoinvoice.com', 'stripe.com',
-  'google.com', 'microsoft.com', 'sharepointonline.com', 'sharepoint.com', 'dropbox.com', 'dropboxmail.com', 'box.com', 'adobe.com', 'adobesign.com', 'zoom.us', 'calendly.com', 'eventbrite.com', 'facebookmail.com', 'canva.com', 'notion.so', 'wetransfer.com',
+  'google.com', 'microsoft.com', 'sharepointonline.com', 'sharepoint.com', 'dropbox.com', 'dropboxmail.com', 'box.com', 'adobe.com', 'adobesign.com', 'zoom.us', 'calendly.com', 'eventbrite.com', 'facebookmail.com', 'canva.com', 'notion.so', 'wetransfer.com', 'booking.com', 'airbnb.com', 'etsy.com', 'expedia.com', 'vrbo.com', 'gocardless.com', 'sage.com', 'shopify.com', 'shopifyemail.com',
 ]);
 
 export function platformAbuseFindings(email: ParsedEmail, visibleText: string, auth: AuthSummary, links: LinkInfo[]): Finding[] {
@@ -64,7 +66,7 @@ export function platformAbuseFindings(email: ParsedEmail, visibleText: string, a
   const callback = callbackSigns(`${email.subject}\n${visibleText}`);
   // Invoices always carry an amount, and some sellers add a phone number; the dispute line is what makes it a scam.
   const disputed = callback !== null && DISPUTE.test(visibleText);
-  if (callback) reasons.push(`a phone number to call about ${callback.amount ? `a ${callback.amount} charge` : 'a charge'} (${callback.phones[0]})`);
+  if (callback && disputed) reasons.push(`a phone number to call about ${callback.amount ? `a ${callback.amount} charge` : 'a charge'} (${callback.phones[0]})`);
   const bad = links.filter((l) => (l.source === 'html' || l.source === 'text') && l.flags.some((f) => f.severity === 'high' || f.severity === 'critical'));
   if (bad[0]) reasons.push(`a link to ${bad[0].domain}, which has its own red flags`);
   const webmail = visibleText.match(/[\w.+-]+@(gmail|outlook|hotmail|yahoo|proton|protonmail|aol|icloud|gmx|mail|yandex)\.[a-z.]+/i)?.[0];

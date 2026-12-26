@@ -29,7 +29,7 @@ export { analyzeRtf } from './rtf';
 
 const RANK: Record<Severity, number> = { good: 0, info: 1, low: 2, medium: 3, high: 4, critical: 5 };
 const NOISE_HOSTS = /^https?:\/\/(?:[^/]*\.)?(?:w3\.org|openxmlformats\.org|schemas\.microsoft\.com|purl\.org|ns\.adobe\.com|xmlsoft\.org|schemas\.xmlsoap\.org)(?:[/:]|$)/i;
-const MAX_DEPTH = 2;
+const MAX_DEPTH = 4;
 const MAX_CHILDREN = 12;
 const MAX_CHILD_BYTES = 24 * 1024 * 1024;
 
@@ -128,7 +128,7 @@ export async function analyzeFile(bytes: Uint8Array, filename = '', depth = 0, b
       }
       out.zip = { files };
       // Look inside documents and programs in the archive the same way.
-      for (const e of list.filter((x) => !x.encrypted && !x.name.endsWith('/') && /\.(pdf|docx?|docm|xlsx?|xlsm|pptx?|pptm|rtf|html?|svg|lnk|exe|dll|js|vbs|hta|ps1|iso|img|one)$/i.test(x.name)).slice(0, 8)) {
+      for (const e of list.filter((x) => !x.encrypted && !x.name.endsWith('/') && /\.(pdf|docx?|docm|xlsx?|xlsm|pptx?|pptm|rtf|html?|svg|lnk|exe|dll|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|wsh|hta|ps1|msi|jar|url|iso|img|one|zip|svgz)$/i.test(x.name)).slice(0, 8)) {
         const data = await zipRead(bytes, e, 8 * 1024 * 1024);
         if (data) embedded.push({ name: e.name, bytes: data });
       }
@@ -171,6 +171,7 @@ export async function analyzeFile(bytes: Uint8Array, filename = '', depth = 0, b
   } else if (magic.kind === 'image') kind = 'image';
 
   // Files inside this one get the same treatment, a couple of levels deep.
+  if (depth >= MAX_DEPTH && embedded.some((f) => isZip(f.bytes))) add({ id: 'archive-too-deep', severity: 'high', title: 'Archives packed inside archives', plain: 'So many layers are only used to hide what is inside. It was not reached, so don’t open it.', attack: 'T1027' });
   if (depth < MAX_DEPTH) {
     for (const f of embedded) {
       if (budget.children >= MAX_CHILDREN || budget.bytes + f.bytes.length > MAX_CHILD_BYTES * 2) break;

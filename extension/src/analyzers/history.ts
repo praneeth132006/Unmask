@@ -7,6 +7,7 @@ import type { Finding, ParsedEmail } from '../core/types';
 import { brandsMentionedIn, FREE_MAIL_DOMAINS, isBrandDomain, senderClaim, type Brand } from './brands';
 import { detectLookalike } from './lookalike';
 import { foldText, registrableDomain } from '../lib/domain';
+import type { PayeeAccount } from './payee';
 import { addTraits, fingerprintFindings, type SenderTraits, type TraitCounts } from './fingerprint';
 
 export interface SenderRecord {
@@ -22,6 +23,8 @@ export interface SenderRecord {
   ids: string[];
   /** How this sender's emails are usually signed, routed and built. Missing in histories from before fingerprints. */
   traits?: TraitCounts;
+  /** One-way codes of the bank accounts this sender has given, never the numbers. */
+  payees?: string[];
 }
 
 export interface SenderHistory {
@@ -55,7 +58,7 @@ export function normalizeName(name: string): string {
 }
 
 /** Adds this email's sender to the history. Returns a new object; the input is not changed. */
-export function recordSender(history: SenderHistory, email: ParsedEmail, now = Date.now(), traits?: SenderTraits): SenderHistory {
+export function recordSender(history: SenderHistory, email: ParsedEmail, now = Date.now(), traits?: SenderTraits, payees: PayeeAccount[] = []): SenderHistory {
   const from = email.from;
   if (!from?.address) return history;
   const address = from.address.toLowerCase();
@@ -66,6 +69,8 @@ export function recordSender(history: SenderHistory, email: ParsedEmail, now = D
     ? { ...prev, name: from.name || prev.name, count: prev.count + 1, lastSeen: now, ids: [...prev.ids, key].slice(-MAX_IDS) }
     : { address, name: from.name, domain: registrableDomain(from.domain), count: 1, firstSeen: now, lastSeen: now, ids: [key] };
   if (traits) rec.traits = addTraits(prev?.traits, traits);
+  // A changed account is learned only when the reader says they checked it (acceptPayees).
+  if (payees.length && !prev?.payees?.length) rec.payees = payees.map((p) => p.code).slice(0, 10);
   const senders = { ...history.senders, [address]: rec };
   const keys = Object.keys(senders);
   if (keys.length > MAX_SENDERS) {
@@ -76,6 +81,14 @@ export function recordSender(history: SenderHistory, email: ParsedEmail, now = D
       .forEach((k) => delete senders[k]);
   }
   return { senders };
+}
+
+/** The reader checked the new account with the sender: remember it too. */
+export function acceptPayees(history: SenderHistory, address: string, payees: PayeeAccount[]): SenderHistory {
+  const key = address.toLowerCase();
+  const rec = history.senders[key];
+  if (!rec) return history;
+  return { senders: { ...history.senders, [key]: { ...rec, payees: [...new Set([...(rec.payees ?? []), ...payees.map((p) => p.code)])].slice(-10) } } };
 }
 
 /** How many earlier emails (not counting this one) came from a record. */
@@ -97,7 +110,7 @@ function claimedBrands(email: ParsedEmail): Brand[] {
   return out;
 }
 
-export function historyFindings(email: ParsedEmail, history: SenderHistory, traits?: SenderTraits): Finding[] {
+export function historyFindings(email: ParsedEmail, history: SenderHistory, traits?: SenderTraits, payees: PayeeAccount[] = []): Finding[] {
   const from = email.from;
   if (!from?.address) return [];
   const findings: Finding[] = [];
@@ -169,6 +182,20 @@ export function historyFindings(email: ParsedEmail, history: SenderHistory, trai
     }
   } else if (prior === 0) {
     findings.push({ id: 'first-contact', category: 'sender', severity: 'info', points: 0, target, title: `First email from this address, but you know ${domain}`, detail: `You've had ${domainPrior} earlier email${domainPrior === 1 ? '' : 's'} from other addresses at ${domain}.` });
+  }
+
+  // The strongest sign of invoice fraud: a sender you know gives another bank account.
+  const known = history.senders[address]?.payees ?? [];
+  const other = payees.filter((p) => !known.includes(p.code));
+  if (known.length && other.length) {
+    findings.push({
+      id: 'payee-changed', category: 'content', severity: 'high', points: 30, target: { kind: 'body' },
+      title: `Not the bank account ${from.name || from.address} gave you before`,
+      detail: `This email asks for payment to ${other[0]!.label}. Earlier emails from this sender gave a different account. Call them on a number you already have, not one from this email, before you pay.`,
+      plain: 'The bank account is not the one this sender gave you before.',
+    });
+  } else if (other.length && prior >= 3) {
+    findings.push({ id: 'payee-first', category: 'content', severity: 'low', points: 4, target: { kind: 'body' }, title: 'The first time this sender gives bank details', detail: `Unmask will remember it (${other[0]!.label}) as a one-way code on this device and warn you if it changes. Check it once by phone.` });
   }
 
   // 4. A known sender whose emails are suddenly built or sent differently.

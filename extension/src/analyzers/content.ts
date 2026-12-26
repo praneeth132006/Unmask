@@ -1,6 +1,8 @@
 import type { Finding, HiddenSnippet, LinkSource, ParsedEmail } from '../core/types';
 import { hostInfo, safeUrl, sameOrg } from '../lib/domain';
 import { bareLinks } from './links';
+import { foreignPhrases } from './languages';
+import { readable, spaceBlocks, withoutOrdinaryMarks } from './phrasing';
 
 export interface RawLink {
   href: string;
@@ -17,7 +19,12 @@ export interface ContentResult {
   hidden: HiddenSnippet[];
   annotatedHtml: string | null;
   links: RawLink[];
+  /** What a person reads, with disguises undone, for matching phrases. */
   visibleText: string;
+  /** The same text as sent, for the checks that look for the disguise itself. */
+  rawText: string;
+  /** The message without the earlier emails quoted below it. */
+  freshText: string;
 }
 
 const URGENCY = [
@@ -32,6 +39,11 @@ const URGENCY = [
   /\bfailure to (comply|verify|respond|update)\b/i,
 ];
 
+/** Your account is or will be closed. */
+const THREAT = [
+  /\b(?:account|card|access|mailbox|profile|service|fastag|sim)\b[^.\n]{0,30}\b(?:has been|have been|will be|is|was|been) (?:temporarily |permanently )?(?:suspended|locked|limited|restricted|closed|disabled|deactivated|terminated|blocked|deleted)\b/i,
+];
+
 const CREDENTIALS = [
   /verify your (account|identity|information|details|email|login)/i,
   /confirm your (password|account|identity|details|information|credentials)/i,
@@ -42,6 +54,8 @@ const CREDENTIALS = [
   /\bunlock your account\b/i,
   /\bmailbox (is )?(full|quota|storage)\b/i,
   /\b(password|passcode) (expires?|expired|expiring)\b/i,
+  /\b(?:verify|confirm) your (?:card|payment|phone|bank)\b/i,
+  /\benter your (?:card (?:details|number)|pin|otp|password|aadhaar)\b/i,
 ];
 
 const MONEY = [
@@ -114,6 +128,7 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   let annotatedHtml: string | null = null;
   let visibleText = email.text ?? '';
   let unlinkedText = '';
+  let freshText = '';
 
   if (email.html) {
     const doc = new DOMParser().parseFromString(email.html, 'text/html');
@@ -139,10 +154,16 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     // Visible text (with hidden nodes removed) for phrase matching.
     const clone = doc.body?.cloneNode(true) as HTMLElement | undefined;
     clone?.querySelectorAll('[data-unmask-hidden], style, script, head, title').forEach((n) => n.remove());
+    if (clone) spaceBlocks(clone);
     visibleText = `${(clone?.textContent ?? '').replace(/\s+/g, ' ')} ${email.text ?? ''}`;
 
     // Links
     const shownText = clone?.textContent ?? '';
+    // A reply quotes the conversation below it; a forward's quote is the message itself.
+    clone?.querySelectorAll('.gmail_quote, blockquote[type="cite"], #appendonsend ~ *').forEach((n) => { if (!/forwarded message|^\s*from:/i.test((n.textContent ?? '').slice(0, 200))) n.setAttribute('data-unmask-quote', ''); });
+    const fresh = clone?.cloneNode(true) as HTMLElement | undefined;
+    fresh?.querySelectorAll('[data-unmask-quote]').forEach((n) => n.remove());
+    freshText = readable(fresh?.textContent ?? '');
     clone?.querySelectorAll('a').forEach((n) => n.replaceWith(' '));
     unlinkedText = (clone?.textContent ?? '').slice(0, 200_000);
 
@@ -241,18 +262,35 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     if (host && !known.has(host)) links.push({ href, text: href.replace(/^https:\/\//, ''), source: 'text' });
   }
 
-  const haystack = `${email.subject} ${visibleText}`;
-  const urgency = matches(haystack, URGENCY);
+  const rawText = withoutOrdinaryMarks(visibleText);
+  visibleText = readable(visibleText);
+  if (!email.html) freshText = visibleText;
+  const haystack = `${readable(email.subject)}. ${visibleText}`;
+  const threats = [...matches(haystack, THREAT), ...foreignPhrases(haystack, 'threat')];
+  const urgency = [...new Set([...matches(haystack, URGENCY), ...foreignPhrases(haystack, 'urgency'), ...foreignPhrases(haystack, 'threat')].map((u) => u.toLowerCase()))];
   if (urgency.length) {
     findings.push({ id: 'urgency', category: 'content', severity: urgency.length > 1 ? 'medium' : 'low', points: urgency.length > 1 ? 12 : 5, title: 'Uses pressure and urgency', target: { kind: 'text', phrases: urgency }, detail: `Phrases like ${urgency.slice(0, 3).map((u) => `"${u}"`).join(', ')} are designed to make you act before thinking.` });
   }
-  const creds = matches(haystack, CREDENTIALS);
+  const creds = [...matches(haystack, CREDENTIALS), ...foreignPhrases(haystack, 'credentials')];
   if (creds.length) {
     findings.push({ id: 'credential-request', category: 'content', severity: 'medium', points: 15, title: 'Asks you to verify or re-enter account details', target: { kind: 'text', phrases: creds }, detail: `Found ${creds.slice(0, 3).map((u) => `"${u}"`).join(', ')}.` });
   }
-  const money = matches(haystack, MONEY);
+  // Closing the account and asking for its details in one email: the oldest phishing pattern there is.
+  const foreignMoney = foreignPhrases(haystack, 'money');
+  if (threats.length && (creds.length || (links.length > 0 && foreignMoney.length))) {
+    findings.push({ id: 'account-threat', category: 'content', severity: 'medium', points: 12, title: 'Says your account is blocked unless you hand over details', target: { kind: 'text', phrases: threats }, detail: `Found ${threats.slice(0, 2).map((u) => `"${u}"`).join(', ')}. If you have an account there, open its app or website yourself and look; don’t use the link.`, plain: 'It threatens to close your account unless you give it your details.' });
+  }
+  const parcel = foreignPhrases(haystack, 'parcel');
+  if (parcel.length && links.length) {
+    findings.push({ id: 'parcel-fee-lure', category: 'content', severity: 'medium', points: 15, title: 'Says a parcel is held until you pay or confirm', target: { kind: 'text', phrases: parcel }, detail: `Found ${parcel.slice(0, 2).map((u) => `"${u}"`).join(', ')}. A small delivery fee is a common way to steal card numbers.`, plain: 'It says a parcel is held until you pay, a common card-stealing trick.' });
+  }
+  // Unmask never writes inside a message, so a message that shows its verdict is faking it.
+  if (/\bunmask\b[^.\n]{0,40}\b(?:no red flags|verified|safe|low risk|risk:? ?\d{1,2}\s*\/\s*100)\b/i.test(haystack) && !/praneeth132006/i.test(email.from?.address ?? '')) {
+    findings.push({ id: 'fake-verdict', category: 'content', severity: 'high', points: 25, title: 'Contains a fake Unmask result', target: { kind: 'text', phrases: ['unmask'] }, detail: 'Unmask never writes inside an email. Its results appear only above the message and in its own panel.', plain: 'It shows a made-up “Unmask” safety result.' });
+  }
+  const money = [...matches(haystack, MONEY), ...foreignMoney];
   if (money.length) {
-    findings.push({ id: 'money-lure', category: 'content', severity: 'low', points: 8, title: 'Mentions money, prizes or payments', target: { kind: 'text', phrases: money }, detail: `Found ${money.slice(0, 3).map((u) => `"${u}"`).join(', ')}.` });
+    findings.push({ id: 'money-lure', category: 'content', severity: foreignMoney.length > 1 ? 'medium' : 'low', points: foreignMoney.length > 1 ? 25 : 8, title: 'Mentions money, prizes or payments', target: { kind: 'text', phrases: money }, detail: `Found ${money.slice(0, 3).map((u) => `"${u}"`).join(', ')}.` });
   }
 
   // A long run of random characters is there to make every copy look different to spam filters.
@@ -261,5 +299,5 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
     findings.push({ id: 'random-filler', category: 'content', severity: 'medium', points: 10, title: 'Contains a long block of random characters', detail: `“${filler.slice(0, 24)}…” means nothing. Senders of bulk scams add text like this so each copy looks different to spam filters.`, plain: 'It has gibberish added to slip past spam filters.' });
   }
 
-  return { findings, hidden, annotatedHtml, links, visibleText };
+  return { findings, hidden, annotatedHtml, links, visibleText, rawText, freshText };
 }

@@ -4,11 +4,23 @@ import { analyzeFile } from '../forensics';
 import type { FileForensics } from '../forensics/types';
 import { inspectContents } from './documents';
 
-const EXECUTABLE = new Set(['exe', 'scr', 'com', 'pif', 'bat', 'cmd', 'js', 'jse', 'vbs', 'vbe', 'wsf', 'wsh', 'hta', 'ps1', 'psm1', 'msi', 'msp', 'jar', 'lnk', 'cpl', 'reg', 'appx', 'msix', 'apk', 'dll', 'app', 'command', 'scf', 'url', 'inf', 'xll', 'chm']);
-const DISK_IMAGE = new Set(['iso', 'img', 'vhd', 'vhdx', 'dmg']);
-const HTML_LIKE = new Set(['html', 'htm', 'shtml', 'xhtml', 'svg', 'mht', 'mhtml', 'xht']);
+const EXECUTABLE = new Set(['exe', 'scr', 'com', 'pif', 'bat', 'cmd', 'js', 'jse', 'vbs', 'vbe', 'wsf', 'wsh', 'hta', 'ps1', 'psm1', 'msi', 'msp', 'jar', 'lnk', 'cpl', 'reg', 'appx', 'msix', 'apk', 'dll', 'app', 'command', 'scf', 'url', 'inf', 'xll', 'chm', 'settingcontent-ms', 'library-ms', 'search-ms', 'searchconnector-ms', 'appinstaller', 'msc', 'diagcab', 'theme', 'themepack', 'gadget', 'application', 'appref-ms', 'website', 'desktop', 'iqy', 'slk', 'udl', 'rdp', 'py', 'pyw', 'sh', 'ws', 'sct', 'wsc', 'mst', 'ps1xml']);
+/** Why a less familiar file type is dangerous. */
+const WHY: Record<string, string> = {
+  rdp: 'connects your computer to someone else’s, sharing your files and clipboard',
+  iqy: 'makes Excel download and run content from the internet',
+  slk: 'opens in Excel and can run commands',
+  'library-ms': 'opens a folder on someone else’s server',
+  'search-ms': 'opens a folder on someone else’s server',
+  'searchconnector-ms': 'opens a folder on someone else’s server',
+  appinstaller: 'installs a program from the internet',
+  theme: 'can send your Windows password to a server',
+};
+const DISK_IMAGE = new Set(['iso', 'img', 'vhd', 'vhdx', 'dmg', 'wim', 'udf']);
+const HTML_LIKE = new Set(['html', 'htm', 'shtml', 'xhtml', 'svg', 'svgz', 'mht', 'mhtml', 'xht']);
 const MACRO_OFFICE = new Set(['docm', 'dotm', 'xlsm', 'xltm', 'xlsb', 'xlam', 'pptm', 'potm', 'ppam', 'one', 'onepkg']);
-const ARCHIVE = new Set(['zip', 'rar', '7z', 'gz', 'tgz', 'tar', 'ace', 'cab', 'arj', 'lzh', 'bz2', 'xz']);
+const ODD_ARCHIVE = new Set(['ace', 'arj', 'uue', 'uu', 'r00', 'r01', 'z', 'lz', 'lzh']);
+const ARCHIVE = new Set(['zip', 'rar', '7z', 'gz', 'tgz', 'tar', 'ace', 'cab', 'arj', 'lzh', 'bz2', 'xz', 'uue', 'uu', 'r00', 'r01', 'z', 'lz', 'zst']);
 const DOCUMENT = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'jpg', 'jpeg', 'png', 'csv', 'odt']);
 
 /** Extension → MIME types we'd expect, to catch "invoice.pdf" that is really HTML. */
@@ -60,10 +72,11 @@ export async function inspectAttachment(a: ParsedAttachment, lookInside = true):
   if (BIDI_CONTROL.test(a.filename)) {
     flags.push(f('bidi', 'critical', 'File name uses hidden right-to-left characters to fake its extension'));
   }
-  if (EXECUTABLE.has(ext)) flags.push(f('executable', 'critical', `.${ext} files can run programs on your computer`));
+  if (EXECUTABLE.has(ext)) flags.push(f('executable', 'critical', WHY[ext] ? `.${ext} ${WHY[ext]}` : `.${ext} files can run programs on your computer`));
   else if (DISK_IMAGE.has(ext)) flags.push(f('disk-image', 'high', `.${ext} disk images are used to smuggle malware past filters`));
   else if (HTML_LIKE.has(ext)) flags.push(f('html', 'high', `.${ext} attachments often open a fake login page in your browser`));
   else if (MACRO_OFFICE.has(ext)) flags.push(f('macro', 'high', `.${ext} files can contain macros or embedded scripts`));
+  else if (ODD_ARCHIVE.has(ext)) flags.push(f('odd-archive', 'high', `.${ext} archive: an old format almost nobody uses, except to slip programs past virus scanners`));
   else if (ARCHIVE.has(ext)) flags.push(f('archive', 'low', `.${ext} archive: contents could not be checked`));
 
   // Double extension: "Invoice.pdf.html", "photo.jpg.exe"

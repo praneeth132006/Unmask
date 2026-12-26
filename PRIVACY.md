@@ -60,7 +60,7 @@ These third-party services have their own privacy policies:
 | What | Details | How to remove it |
 |---|---|---|
 | Settings and API keys | Kept as you typed them, not encrypted. Anyone who can use this computer's account can read them | Settings, or remove the extension |
-| Who emails you | Address, display name, counts, dates and how their emails are usually built; at most 5,000 senders | Settings → Privacy → **Forget all** |
+| Who emails you | Address, display name, counts, dates, how their emails are usually built, and a one-way code for each bank account they gave (never the account number); at most 5,000 senders | Settings → Privacy → **Forget all** |
 | Recent results | For the last 1,000 conversations: the conversation's id, the verdict, up to three reasons and the risky links | Settings → Privacy → **Delete what it remembers** |
 | Weekly counts | Numbers, imitated brand names and kinds of trick, for two years | Settings → Privacy → **Delete what it remembers** |
 | Your protection list, family helper and PIN fingerprint | What you entered | Settings |

@@ -8,7 +8,7 @@ import { analyzeContent } from '../analyzers/content';
 import { analyzeLinks, MAX_LINKS } from '../analyzers/links';
 import { analyzeAttachments } from '../analyzers/attachments';
 import { analyzeTrackers } from '../analyzers/trackers';
-import { analyzeBec } from '../analyzers/bec';
+import { analyzeBec, paymentText } from '../analyzers/bec';
 import { historyFindings, type SenderHistory } from '../analyzers/history';
 import { senderTraits } from '../analyzers/fingerprint';
 import { findBrandLogos, logoFindings } from '../analyzers/logos';
@@ -19,6 +19,9 @@ import { deliveryPath, entryHop, originIp, receivedFindings } from '../analyzers
 import { dkimFindings } from '../analyzers/dkim';
 import { arcFindings, readArcChain } from '../analyzers/arc';
 import { identityFindings } from '../analyzers/identity';
+import { familiarFindings } from '../analyzers/familiar';
+import { detectLanguage } from '../analyzers/languages';
+import { payeeAccounts } from '../analyzers/payee';
 import { obfuscationFindings } from '../analyzers/obfuscation';
 import { replayFindings } from '../analyzers/replay';
 import { PLATFORMS, archivePasswordFindings, callbackFindings, clickFixFindings, consentLureFindings, jobScamFindings, platformAbuseFindings } from '../analyzers/techniques';
@@ -142,36 +145,40 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
       ? { ...f, severity: 'medium' as const, points: 10, detail: `${f.detail} The sender's domain is verified, so this is common for small newsletters; be careful if it asks for money or details.` }
       : f,
   );
-  const content = attempt('text', { findings: [], hidden: [], annotatedHtml: null, links: [], visibleText: email.text ?? '' }, () => analyzeContent(email));
+  const content = attempt('text', { findings: [], hidden: [], annotatedHtml: null, links: [], visibleText: email.text ?? '', rawText: email.text ?? '', freshText: email.text ?? '' }, () => analyzeContent(email));
   const files = await attemptAsync('attachments', { attachments: [], findings: [], links: [], unchecked: [] }, () => analyzeAttachments(email.attachments));
   const { attachments, findings: attachmentFindings, links: fileLinks } = files;
+  // What the attached documents say counts as much as the message: invoice fraud lives there.
+  const fileText = attachments.map((a) => a.forensics?.pdf?.pageText ?? a.forensics?.ooxml?.pageText ?? '').filter(Boolean).join(' . ').slice(0, 60_000);
   const qrCodes = await attemptAsync('QR codes', [], () => findQrCodes(email, opts.decodeImage));
   const invites = attempt('calendar invite', [], () => readInvites(email));
   const rawLinks = [...content.links, ...fileLinks, ...attempt('calendar invite', [], () => calendarLinks(invites)), ...qrLinks(qrCodes)];
   const { links, findings: linkFindings } = attempt('links', { links: [], findings: [] }, () => analyzeLinks(rawLinks, email.from?.domain ?? ''));
   // Runs on the body already marked for hidden text, and marks each tracking pixel in it too.
   const { trackers, findings: trackerFindings, annotatedHtml } = attempt('trackers', { trackers: { pixels: [], trackedLinkCount: 0, services: [], remoteImages: 0 }, findings: [], annotatedHtml: null }, () => analyzeTrackers(content.annotatedHtml ?? email.html, links.filter((l) => l.source === 'html' || l.source === 'text')));
-  const becFindings = attempt('payment requests', [], () => analyzeBec(email, content.visibleText));
+  const becFindings = attempt('payment requests', [], () => analyzeBec(email, content.freshText, fileText, platformSender));
+  const payees = attempt('payment requests', [], () => payeeAccounts(paymentText(email, content.freshText, fileText)));
   const abuse = attempt('scam patterns', [], () => platformAbuseFindings(email, content.visibleText, auth, links));
   // The platform-abuse finding already explains the phone number; don't count it twice.
   const techniqueFindings = [
-    () => (abuse.length ? [] : callbackFindings(email, content.visibleText, auth)),
+    () => (abuse.length ? [] : callbackFindings(email, `${content.visibleText} ${fileText}`, auth)),
     () => abuse,
     () => consentLureFindings(content.visibleText, links),
     () => clickFixFindings(content.visibleText, email, attachments),
     () => archivePasswordFindings(content.visibleText, email.subject, attachments),
-    () => obfuscationFindings(email.html, content.visibleText),
+    () => obfuscationFindings(email.html, content.rawText),
     () => jobScamFindings(email, content.visibleText, auth),
     () => calendarFindings(email, auth, invites),
     () => ruleFindings({ email, visibleText: content.visibleText, auth, hasLinkLike: links.length > 0 || attachments.some((a) => !a.inline) }),
   ].flatMap((check) => attempt<Finding[]>('scam patterns', [], check));
+  const familiar = attempt('familiar names', [], () => familiarFindings(email, opts.history));
   const pressure = [...content.findings, ...becFindings].some((f) => ['credential-request', 'html-form', 'urgency', 'bec-bank-change', 'bec-payment', 'bec-gift-card'].includes(f.id));
   const logos = await attemptAsync('logos', [], () => findBrandLogos(email, opts.decodeImage));
   const fakeLogoFindings = attempt('logos', [], () => logoFindings(email, logos, pressure));
   const protectFindings = opts.protection ? attempt('protection list', [], () => protectionFindings(email, auth, links, opts.protection!)) : [];
   const verifiedTrusted = protectFindings.some((f) => f.id === 'trusted-sender' && f.points < 0);
   // A verified trusted sender is by definition not a stranger.
-  const pastFindings = (opts.history ? attempt('sender history', [], () => historyFindings(email, opts.history!, senderTraits(email, auth, hops, links))) : []).filter((f) => !(verifiedTrusted && f.id === 'first-contact'));
+  const pastFindings = (opts.history ? attempt('sender history', [], () => historyFindings(email, opts.history!, senderTraits(email, auth, hops, links), payees)) : []).filter((f) => !(verifiedTrusted && f.id === 'first-contact'));
 
   // Compared on this device: the reported fingerprints were downloaded, nothing about this email is sent.
   const radarHits = opts.radar?.entries.length && !verifiedTrusted ? await attemptAsync('Scam radar', [], async () => radarFindings(matchRadar(await radarIndicators({ email, links, attachments }), opts.radar!))) : [];
@@ -182,6 +189,8 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   if (depth < MAX_EMAIL_DEPTH) for (const a of inner.slice(0, 5)) attachedEmails.push({ filename: a.filename, report: await analyzeRawEmail(a.content, opts, depth + 1) });
 
   const unchecked = [...unreadParts(email), ...files.unchecked];
+  const language = attempt('language', null, () => detectLanguage(content.visibleText));
+  if (language && !language.reads) unchecked.push(`The wording: this email seems to be in ${language.name}, which Unmask can’t read yet. Only the sender, links and files were checked.`);
   if (inner.length > attachedEmails.length) unchecked.push('An email attached inside this one was too deep to check.');
   for (const a of attachedEmails) if (a.report.notChecked) unchecked.push(`${a.filename}: ${a.report.notChecked}`);
   if (rawLinks.length > MAX_LINKS) unchecked.push(`Only the first ${MAX_LINKS} links were checked.`);
@@ -189,7 +198,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // Real mail doesn't break the checks; an email that does was probably built to.
   const failedFinding: Finding[] = failed.length ? [{ id: 'check-failed', category: 'content', severity: 'medium', points: 10, title: 'Part of this email is malformed, so a check couldn’t run', detail: `Not checked: ${[...new Set(failed)].join(', ')}. Scammers sometimes break an email on purpose to get past checks.`, plain: 'Part of it is broken in a way that stops checks from working.' }] : [];
 
-  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding];
+  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...familiar, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...failedFinding];
   // Trusting a whole shared service (xero.com) says nothing about which of its customers wrote.
   const trustApplies = verifiedTrusted && !platformSender;
   const findings = sortFindings(trustApplies ? applyTrust(everything) : everything);
@@ -209,6 +218,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
     findings,
     score,
     verdict,
+    ...(payees.length ? { payees } : {}),
     ...(unchecked.length ? { unchecked } : {}),
     ...(attachedEmails.length ? { attachedEmails } : {}),
   };

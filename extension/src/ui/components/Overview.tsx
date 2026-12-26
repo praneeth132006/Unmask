@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { confirmPayees } from '../../lib/historyStore';
 import { FeedbackCard } from './FeedbackCard';
 import { ScoreBreakdownCard } from './ScoreBreakdownCard';
 import { ShareCard } from './ShareCard';
@@ -175,6 +177,38 @@ function FindingRow({ f, onHover, onOpen, lessons }: { f: Finding; onHover: (f: 
   );
 }
 
+/** After a phone call, the reader can tell Unmask the new bank account is right, so it stops warning about it. */
+function PayeeConfirm({ report }: { report: Report }) {
+  const [state, setState] = useState<'ask' | 'sure' | 'done' | 'failed'>('ask');
+  if (!report.findings.some((f) => f.id === 'payee-changed' || f.id === 'payee-first')) return null;
+  const name = report.email.from?.name || report.email.from?.address;
+  return (
+    <Card className="mt-3" aria-label="Bank account check">
+      <p className="text-xs text-[var(--text)]" role="status">
+        {state === 'done' ? `Saved. Unmask will warn you if ${name} gives another account.` : state === 'failed' ? 'It couldn’t be saved. Try again.' : `Did you call ${name}, on a number you already had, and hear that this account is right?`}
+      </p>
+      {state !== 'done' && (
+        <div className="mt-2 flex gap-2">
+          {state === 'sure' ? (
+            <>
+              <button type="button" className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium" onClick={() => void confirmPayees(report).then(() => setState('done'), () => setState('failed'))}>
+                I spoke to them. Accept it
+              </button>
+              <button type="button" className="rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-2)]" onClick={() => setState('ask')}>
+                Go back
+              </button>
+            </>
+          ) : (
+            <button type="button" className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium" onClick={() => setState('sure')}>
+              Yes, I called and checked
+            </button>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Group({ title, findings, onHover, onOpen, lessons }: { title: string; findings: Finding[]; onHover: (f: Finding | null) => void; onOpen: (f: Finding) => void; lessons?: Set<string> }) {
   if (!findings.length) return null;
   return (
@@ -322,6 +356,7 @@ export function Overview({
           </ul>
         </Card>
       ))}
+      <PayeeConfirm key={report.email.messageId ?? report.email.subject} report={report} />
       <ShareCard report={report} />
       <RadarReport report={report} />
       <div className="mt-3">

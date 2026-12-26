@@ -42,6 +42,24 @@ function matchesHost(host: string, list: string[]): boolean {
   return list.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
+function safeDecodeBase64(s: string): string | null {
+  try {
+    return atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '='));
+  } catch {
+    return null;
+  }
+}
+
+/** A web address carried inside another one: in the path, in any parameter, or in Mandrill's coded one. */
+function embeddedUrl(u: URL): string | null {
+  const p = u.searchParams.get('p');
+  const packed = p ? safeDecodeBase64(p) : null;
+  const inside = packed?.match(/https?:\\*\/\\*\/[^"\s]+/)?.[0].replace(/\\+\//g, '/').replace(/\\/g, '');
+  if (inside) return inside;
+  for (const v of u.searchParams.values()) if (/^https?:\/\//i.test(v)) return v;
+  return safeDecode(u.pathname).match(/https?:\/\/.+$/i)?.[0] ?? null;
+}
+
 /** Peels off well-known redirect / "safe link" wrappers without making any network request. */
 export function unwrapUrl(href: string): { url: string; via: string[] } {
   const via: string[] = [];
@@ -65,7 +83,10 @@ export function unwrapUrl(href: string): { url: string; via: string[] } {
       next = u.pathname.startsWith('/v1/') ? q('u') : safeDecode(q('u')!.replace(/-/g, '%').replace(/_/g, '/'));
       name = 'Proofpoint URL Defense';
     } else if (host === 'urldefense.com' && u.pathname.startsWith('/v3/__')) {
-      next = u.href.slice(u.href.indexOf('/v3/__') + 6).split('__;')[0] ?? null;
+      const [body = '', tail = ''] = u.href.slice(u.href.indexOf('/v3/__') + 6).split('__;');
+      // v3 swaps some characters for * and keeps the originals, in order, after the address.
+      const kept = [...(safeDecodeBase64(tail.split('!!')[0] ?? '') ?? '')];
+      next = body.replace(/\*/g, () => kept.shift() ?? '*');
       name = 'Proofpoint URL Defense';
     } else if ((host === 'l.facebook.com' || host === 'lm.facebook.com' || host === 'l.instagram.com') && q('u')) {
       next = q('u');
@@ -76,6 +97,22 @@ export function unwrapUrl(href: string): { url: string; via: string[] } {
     } else if (matchesHost(host, ['linkedin.com']) && u.pathname.startsWith('/redir')) {
       next = q('url');
       name = 'LinkedIn redirect';
+    } else if (matchesHost(host, ['linkprotect.cudasvc.com']) && q('a')) {
+      next = q('a');
+      name = 'Barracuda Link Protection';
+    } else if (matchesHost(host, ['secure-web.cisco.com', 'mandrillapp.com', 'ctp.trendmicro.com', 'protect.checkpoint.com', 'protection.sophos.com', 'shared.outlook.inky.com', 'nam.safelink.emails.azure.net']) && embeddedUrl(u)) {
+      next = embeddedUrl(u);
+      name = `link checker or tracker (${registrableDomain(host)})`;
+    } else if (/(^|\.)google\.[a-z.]+$/.test(host) && /^\/amp\/(?:s\/)?[^/]+\./.test(u.pathname)) {
+      next = `https://${u.pathname.replace(/^\/amp\/(?:s\/)?/, '')}${u.search}`;
+      name = 'Google AMP';
+    } else if (host.endsWith('.cdn.ampproject.org') && /^\/[a-z]\/(?:s\/)?[^/]+\./.test(u.pathname)) {
+      next = `https://${u.pathname.replace(/^\/[a-z]\/(?:s\/)?/, '')}${u.search}`;
+      name = 'Google AMP';
+    } else if (matchesHost(host, ['protect.mimecast.com', 'mimecastprotect.com']) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(q('domain') ?? '')) {
+      // Mimecast hides the address but shows its domain.
+      next = `https://${q('domain')}/`;
+      name = 'Mimecast (full address hidden)';
     } else if (host === 'slack-redir.net') {
       next = q('url');
       name = 'Slack redirect';

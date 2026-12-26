@@ -350,6 +350,7 @@ export async function analyzePdf(bytes: Uint8Array): Promise<PdfAnalysis> {
   const view = truncated ? bytes.subarray(0, PDF_READ_LIMIT) : bytes;
   const text = latin1(view, PDF_READ_LIMIT);
   const anomalies: Anomaly[] = [];
+  let unreadable = false;
   const links: ExtractedLink[] = [];
   const add = (a: Anomaly) => { if (!anomalies.some((x) => x.id === a.id)) anomalies.push(a); };
 
@@ -548,19 +549,47 @@ export async function analyzePdf(bytes: Uint8Array): Promise<PdfAnalysis> {
 
   /* what the pages say (approximate: fonts can remap letters) */
   let pageText = '';
+  // Letters written as font codes are translated with the fonts' own ToUnicode tables.
+  const letters = new Map<number, string>();
+  let codeBytes = 2;
+  for (const d of decoded.values()) {
+    const t = latin1(d, 200_000);
+    if (!/begincmap/.test(t) || letters.size > 20_000) continue;
+    const u = (hex: string) => (hex.match(/.{4}/g) ?? []).map((h) => String.fromCharCode(parseInt(h, 16))).join('');
+    for (const b of t.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of b[1]!.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) { codeBytes = m[1]!.length / 2; letters.set(parseInt(m[1]!, 16), u(m[2]!)); }
+    for (const b of t.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of b[1]!.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]{4,})>/g)) {
+      codeBytes = m[1]!.length / 2;
+      const from = parseInt(m[1]!, 16), to = Math.min(parseInt(m[2]!, 16), from + 2000), base = parseInt(m[3]!.slice(-4), 16);
+      for (let c = from; c <= to; c++) letters.set(c, String.fromCharCode(base + c - from));
+    }
+  }
+  const fromHex = (hex: string): string => {
+    const h = hex.replace(/\s/g, '');
+    const width = letters.size ? Math.max(1, codeBytes) * 2 : 2;
+    let out = '';
+    for (let i = 0; i + width <= h.length; i += width) { const c = parseInt(h.slice(i, i + width), 16); out += letters.get(c) ?? (width === 2 && c >= 32 && c < 127 ? String.fromCharCode(c) : ''); }
+    return out;
+  };
   for (const d of decoded.values()) {
     if (pageText.length > 40_000) break;
     const t = latin1(d, 400_000);
     if (!/\bBT\b/.test(t) || !/\bET\b/.test(t)) continue;
     const parts: string[] = [];
-    for (const m of t.matchAll(/\(((?:\\.|[^\\)]){1,400})\)\s*Tj|\[((?:\\.|[^\]]){1,2000})\]\s*TJ/g)) {
-      if (m[1] !== undefined) parts.push(m[1]);
-      else for (const s2 of m[2]!.matchAll(/\(((?:\\.|[^\\)]){0,400})\)/g)) parts.push(s2[1]!);
-      if (parts.join('').length > 20_000) break;
+    let size = 0;
+    for (const m of t.matchAll(/(?:\(((?:\\.|[^\\)]){1,400})\)|<([0-9A-Fa-f\s]{2,1600})>)\s*(?:Tj|'|")|\[((?:\\.|\((?:\\.|[^\\)])*\)|[^\]]){1,4000})\]\s*TJ/g)) {
+      let piece = '';
+      if (m[1] !== undefined) piece = m[1];
+      else if (m[2] !== undefined) piece = fromHex(m[2]);
+      // A big step back between letters is how many PDFs write a space.
+      else for (const s2 of m[3]!.matchAll(/\(((?:\\.|[^\\)]){0,400})\)|<([0-9A-Fa-f\s]{2,1600})>|(-\d{3,}(?:\.\d+)?)/g)) piece += s2[1] ?? (s2[2] !== undefined ? fromHex(s2[2]) : ' ');
+      parts.push(piece);
+      if ((size += piece.length) > 20_000) break;
     }
-    const joined = parts.join('').replace(/\\([nrt])/g, ' ').replace(/\\([()\\])/g, '$1').replace(/\\[0-7]{1,3}/g, '').replace(/\s+/g, ' ').trim();
+    // Some programs place every letter on its own; others place whole lines, which must not run together.
+    const joined = parts.join(size / Math.max(1, parts.length) < 2 ? '' : ' ').replace(/\\([nrt])/g, ' ').replace(/\\([()\\])/g, '$1').replace(/\\[0-7]{1,3}/g, '').replace(/\s+/g, ' ').trim();
     if (joined && (joined.match(/[A-Za-z]/g)?.length ?? 0) / joined.length > 0.5) pageText += `${joined} `;
   }
+  if (pages > 0 && !encrypted && !pageText.trim()) unreadable = true;
   const textPreview = pageText.trim().slice(0, 600);
 
   /* findings */
@@ -621,6 +650,8 @@ export async function analyzePdf(bytes: Uint8Array): Promise<PdfAnalysis> {
     actions: actions.slice(0, 40),
     embedded,
     textPreview,
+    pageText: pageText.trim().slice(0, 20_000),
+    ...(unreadable ? { noText: true } : {}),
     objectStreamsUnpacked: unpacked,
   };
   void inside;
