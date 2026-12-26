@@ -21,6 +21,8 @@ const BANK_CHANGE = [
   /\b(do not|don't) (use|pay (to|into)) the (old|previous) (account|bank)/i,
   /\b(?:wages|salary|pay) (?:go(?:es)?|paid|sent) (?:in)?to my new account\b/i,
   /\baccount on file (?:is|has been) (?:closed|frozen|changed)\b/i,
+  // "Pay into the account below, the old one is being audited"
+  /\b(?:old|previous|usual|other) (?:one|account|bank)\b[^.!?\n]{0,15}\b(?:is|was|has been|is being)\b[^.!?\n]{0,12}\b(?:audited|under audit|on hold|frozen|closed|blocked|restricted|unavailable)\b/i,
   /\b(?:our|my)\b[^.!?\n]{0,20}\b(?:account|bank)\b[^.!?\n]{0,40}\b(?:being audited|under audit|on hold|been frozen|been closed)\b/i,
   /\b(?:pay|remit|send|transfer)\b[^.!?\n]{0,60}\b(?:following|below|new|different|alternative|other) (?:bank )?account(?: below)?(?: instead)?\b/i,
   /\bhas assigned its invoices\b/i,

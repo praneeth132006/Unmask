@@ -43,3 +43,9 @@ describe('a forwarded scam', () => {
     expect(r.forwarded).toBeUndefined();
   });
 });
+
+it('new bank details with an excuse for the old account are called out, a closed shop account is not', async () => {
+  const ids = async (body: string) => (await analyzeRawEmail(mail('Pete <pete@bristolroofing.example>', 'Invoice 2041', body))).verdict;
+  expect(await ids('Hi Jo, for this month please pay into the account below, the old one is being audited. Sort 20-11-43 Acc 73920184. Pete')).not.toBe('clear');
+  expect(await ids('Hi Jo, the usual car park is closed on Friday, please use the one on Mill Lane. Pete')).toBe('clear');
+});
