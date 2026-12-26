@@ -134,7 +134,7 @@ if (process.env.UNMASK_E2E_SHOTS) await tab.screenshot({ path: join(process.env.
 await tab.locator('[data-unmask-dialog] button', { hasText: 'Go back' }).click();
 await sw.evaluate(() => chrome.storage.local.get('unmask:settings').then((r) => chrome.storage.local.set({ 'unmask:settings': { ...(r['unmask:settings'] ?? {}), familyMode: false } })));
 const weekly = await sw.evaluate(() => chrome.storage.local.get('unmask:stats').then((r) => Object.values(r['unmask:stats']?.weeks ?? {})[0] ?? null));
-check(weekly?.checked >= 1 && weekly?.high >= 1 && weekly?.clicksStopped >= 2, `the weekly summary counted the email and the stopped clicks (${JSON.stringify(weekly && { checked: weekly.checked, high: weekly.high, clicksStopped: weekly.clicksStopped })})`);
+check(weekly?.checked >= 1 && weekly?.high >= 1 && weekly?.clicksStopped === 1, `the weekly summary counted the email, and its stopped clicks once (${JSON.stringify(weekly && { checked: weekly.checked, high: weekly.high, clicksStopped: weekly.clicksStopped })})`);
 
 // Peek from the inbox list: the email is checked without being opened.
 const inbox = await ctx.newPage();
