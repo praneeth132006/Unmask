@@ -1,0 +1,11 @@
+id: code-request
+title: "Asks you to send back a code"
+plain: "It asks for a security code. Anyone who gets that code can get into your account."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(?:send|forward|reply with|text|give|tell|share|read)\\b[^.\n]{0,40}\\b(?:the |that |your )?(?:\\d[- ]?digits?|code|otp|pin)\\b[^.\n]{0,40}\\b(?:sent|received|got|just|to me|back|here|digits)\\b/", "/\\bwhat is the code we (?:just )?sent\\b/", "/\\breply with (?:the |your )?(?:\\d[- ]?digits?|code|otp)\\b/"]
+examples:
+  phish: "What is the code we just sent you? Reply with the 6 digits"
+  legit: "Your code is 482113. Never share it with anyone, including our staff."

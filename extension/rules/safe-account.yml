@@ -1,0 +1,11 @@
+id: safe-account
+title: "Asks you to move money to a “safe account”"
+plain: "It asks you to move your money to a “safe account”. No bank or police force ever does this."
+severity: high
+points: 25
+category: content
+when:
+  any: ["/\\b(?:safe|secure|holding|protected) account\\b[^.\n]{0,60}\\b(?:move|transfer|send|money|funds|savings)\\b/", "/\\b(?:move|transfer|send)\\b[^.\n]{0,60}\\b(?:to|into) (?:a|the|our|your new) (?:safe|secure|holding|protected) account\\b/", "/\\b(?:do not|don't) tell (?:your |the )?(?:bank|family|police|children)\\b/"]
+examples:
+  phish: "Subject: Fraud on your account\n\nYour savings are at risk. Transfer your funds to a safe account today. Do not tell your bank."
+  legit: "Subject: Your statement\n\nYour savings account statement is ready to view."

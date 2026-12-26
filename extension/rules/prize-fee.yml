@@ -1,0 +1,11 @@
+id: prize-fee
+title: "Asks for a fee before you get a prize"
+plain: "It says you won something but must pay a fee first. The prize doesn’t exist."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(?:won|winner|prize|lottery|jackpot|draw)\\b[^\n]{0,240}\\b(?:admin(?:istration)?|processing|transfer|release|clearance|insurance|courier|handling) (?:fee|charge|cost)s?\\b/"]
+examples:
+  phish: "Subject: Congratulations\n\nYou have won the prize draw. Transfer the admin fee of $25 first to claim it."
+  legit: "Subject: Prize draw rules\n\nEnter the prize draw by Friday. Entry is free and there is nothing to pay."

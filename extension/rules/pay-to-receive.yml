@@ -1,0 +1,11 @@
+id: pay-to-receive
+title: "Tells you to enter a PIN or scan a code to receive money"
+plain: "It says you must enter a PIN or scan a code to receive money. PINs are only ever for paying."
+severity: high
+points: 24
+category: content
+when:
+  any: ["/\\benter (?:your )?(?:card|bank) (?:details|number)\\b[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim) (?:the |your )?(?:money|payment|refund|amount)\\b/", "/\\b(?:enter|type|use) (?:your )?(?:upi )?pin\\b[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim|credit|accept)\\b/", "/\\bscan (?:this |the )?(?:qr|code)[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim) (?:your |the )?(?:money|payment|refund|cashback|amount)\\b/"]
+examples:
+  phish: "Your cashback of ₹2,000 is ready. Approve the request and enter your UPI PIN to receive it."
+  legit: "Never enter your PIN on a website you don’t know. You paid ₹250 to Raju Tea Stall."

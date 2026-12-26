@@ -1,0 +1,11 @@
+id: order-on-credit
+title: "A large order on credit, delivered to a storage unit"
+plain: "It wants goods now and pays later, delivered to a storage unit. Call the organisation on its published number first."
+severity: high
+points: 21
+category: content
+when:
+  any: ["/\\b(?:30|45|60|90|net) ?-? ?(?:day|30|45|60|90)s? (?:terms|credit|account)\\b[^\n]{0,400}\\b(?:storage unit|freight forwarder|self[- ]storage|warehouse unit|credit application)\\b/", "/\\b(?:purchase order|please supply)\\b[^\n]{0,400}\\b(?:storage unit|freight forwarder|self[- ]storage)\\b/"]
+examples:
+  phish: "Subject: Purchase order\n\nPlease supply 60 drills on 30 day terms. Delivery to our storage unit on Dock Road. Send your credit application form."
+  legit: "Subject: Purchase order 114\n\nPlease supply 4 boxes of paper to our office. Payment on 30 day terms as usual."

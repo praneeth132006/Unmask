@@ -1,0 +1,13 @@
+id: digital-arrest
+title: "Claims you are under investigation and must stay on a call or pay"
+plain: "It pretends to be the police or customs and threatens arrest. No real force does this by email or video call."
+severity: high
+points: 25
+category: content
+when:
+  any: ["/\\bdigital(?:ly)? arrest/", "/\\b(?:cbi|ncb|enforcement directorate|cyber ?crime|customs|police|narcotics|interpol|federal agents?)\\b[^\n]{0,160}\\b(?:arrest warrant|warrant (?:for|against)|illegal parcel|money laundering|under investigation|non-?bailable)\\b/", "/\\b(?:arrest warrant|money laundering case)\\b[^\n]{0,120}\\b(?:in your name|against you|your aadhaar|your ssn|social security number)\\b/"]
+  also: ["/\\b(?:pay|transfer|video call|skype|whatsapp|call|contact|verify|deposit|fine|immediately)\\b/"]
+  not_from: ["bbc.co.uk", "nytimes.com", "theguardian.com", "timesofindia.com"]
+examples:
+  phish: "Subject: CBI notice\n\nThe CBI has registered a money laundering case. An arrest warrant is issued in your name. Join the Skype video call immediately and deposit the verification amount."
+  legit: "Subject: Community meeting\n\nThe local police team will attend our street meeting on Tuesday to talk about bike theft."

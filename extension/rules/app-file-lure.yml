@@ -1,0 +1,13 @@
+id: app-file-lure
+title: "Wants you to install an app from a file"
+plain: "It wants you to install an app from a file instead of the official app store."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b[\\w-]{2,40}\\.apk\\b/", "/\\b(?:install|download) (?:the |this |our )?(?:apk|app file)\\b/"]
+  also: ["/\\b(?:install|download|open|update|challan|kyc|bank|invitation|bill)\\b/"]
+  not_from: ["github.com", "f-droid.org"]
+examples:
+  phish: "Subject: Traffic e-challan\n\nDownload RTO-challan.apk and install it to view your fine."
+  legit: "Subject: Our app\n\nOur new app is in the App Store and on Google Play."

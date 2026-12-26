@@ -1,0 +1,11 @@
+id: power-cut-threat
+title: "Threatens to cut your power or phone unless you call or pay"
+plain: "It threatens to cut your electricity or phone tonight. Real companies don’t do this by message."
+severity: high
+points: 20
+category: content
+when:
+  any: ["/\\b(?:electricity|power|gas|bijli)\\b[^.\n]{0,60}\\b(?:cut|disconnected|kaat|switched off)\\b[^.\n]{0,40}\\b(?:tonight|today|9[.:]30|aaj|within \\d+ hours?)\\b/", "/\\b(?:sim|mobile|phone) (?:card |number |connection |service )?(?:will be|is being) (?:blocked|deactivated|disconnected)\\b[^.\n]{0,40}\\b(?:today|24 hours|2 hours|trai|kyc)\\b/", "/\\baaj raat\\b[^.\n]{0,40}\\bbijli\\b/"]
+examples:
+  phish: "Subject: Final notice\n\nDear consumer, your electricity will be disconnected tonight at 9:30 pm because last month’s bill was not updated. Contact our officer on 98300 12345."
+  legit: "Subject: Planned maintenance\n\nWe are upgrading lines in your area on 12 January between 10:00 and 14:00. Your supply may be interrupted for short periods."

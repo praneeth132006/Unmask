@@ -1,0 +1,13 @@
+id: benefits-stopped
+title: "Says your benefits or Social Security will stop"
+plain: "It says your benefits will stop unless you act or call. Government offices write by post."
+severity: high
+points: 20
+category: content
+when:
+  any: ["/\\b(?:social security|medicare|benefits?|pension payments?)\\b[^.\n]{0,60}\\b(?:will be|has been|have been|are being) (?:stopped|suspended|cancelled|terminated|blocked)\\b/"]
+  also: ["/\\b(?:call|ssn|social security number|confirm|verify|click|immediately)\\b/"]
+  not_from: ["ssa.gov", "medicare.gov", "gov.uk", "service.gov.uk"]
+examples:
+  phish: "Subject: Social Security\n\nYour Social Security benefits will be stopped. Call +1 888 555 0142 and confirm your SSN."
+  legit: "Subject: Newsletter\n\nThis month we explain how Social Security benefits are worked out."

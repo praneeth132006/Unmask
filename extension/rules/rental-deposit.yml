@@ -1,0 +1,11 @@
+id: rental-deposit
+title: "Asks for a deposit on a home you haven’t seen"
+plain: "It wants a deposit before you have seen the home. The keys never arrive."
+severity: high
+points: 18
+category: content
+when:
+  any: ["/\\b(?:deposit|first month'?s? rent|holding fee)\\b[^\n]{0,200}\\b(?:abroad|overseas|out of (?:the )?(?:country|town)|unable to show|can(?:'t|not) show|without (?:a )?viewing|post (?:you )?the keys|send (?:you )?the keys|courier the keys|mail (?:you )?the keys)\\b/", "/\\b(?:abroad|overseas|out of (?:the )?country)\\b[^\n]{0,200}\\b(?:deposit|first month'?s? rent)\\b[^\n]{0,80}\\bkeys?\\b/"]
+examples:
+  phish: "Subject: Room to rent\n\nI am working abroad so I cannot show the flat. Pay the deposit and first month's rent and I will post you the keys."
+  legit: "Subject: Viewing on Saturday\n\nCome and see the flat on Saturday at 11. If you like it, the deposit is due when you sign."

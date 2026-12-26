@@ -2,7 +2,7 @@ id: parcel-fee
 title: Asks for a small fee to release a parcel
 plain: It says a parcel is held until you pay a small fee, a common card-stealing trick.
 severity: medium
-points: 12
+points: 15
 category: content
 when:
   any: ["/(parcel|package|shipment|delivery)[^.\n]{0,60}(on hold|held|suspended|could not be delivered|undeliverable|awaiting payment)/", "redelivery fee", "customs fee", "/(unpaid|outstanding) (shipping|delivery|customs) (fee|charge|duty)/"]

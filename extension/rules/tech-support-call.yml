@@ -1,0 +1,13 @@
+id: tech-support-call
+title: "Offers “support” that needs remote control of your computer"
+plain: "It wants you to install a program that lets a stranger control your computer."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(?:anydesk|team ?viewer|ultraviewer|screen ?connect|quick ?assist|rustdesk|supremo|logmein|remote (?:access|assistance|desktop) (?:app|tool|software|session))\\b/"]
+  also: ["/\\b(?:call|phone|dial|ring|refund|bank|virus|infected|hacked|compromised|security (?:alert|issue)|cancel)\\b/"]
+  not_from: ["anydesk.com", "teamviewer.com", "microsoft.com", "connectwise.com", "logmein.com", "goto.com"]
+examples:
+  phish: "Subject: BT Technical Support\n\nYour router has been hacked. Install AnyDesk and call 0800 555 0199 so our engineer can fix it. Do not tell your bank."
+  legit: "Subject: Team lunch\n\nShall we go for lunch on Friday? The new place by the station is good."

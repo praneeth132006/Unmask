@@ -1,0 +1,13 @@
+id: debt-threat
+title: "Threatens court or your credit record over a bill"
+plain: "It threatens court or a bad credit record over a bill. Check that you really owe it before paying."
+severity: medium
+points: 12
+category: content
+when:
+  any: ["/\\b(?:invoice|bill|debt|balance|payment)\\b[^\n]{0,260}\\b(?:court proceedings|legal action|bailiffs?|credit (?:record|score|bureau|file)|debt collectors?|enforcement agents?)\\b/"]
+  also: ["/\\b(?:within \\d+ (?:hours|days)|today|immediately|final notice|last notice)\\b/"]
+  not_from: ["gov.uk", "service.gov.uk"]
+examples:
+  phish: "Subject: FINAL NOTICE unpaid invoice\n\nPay the invoice within 24 hours or court proceedings will start."
+  legit: "Subject: Your invoice\n\nYour invoice is attached. Payment is due in 30 days."

@@ -1,0 +1,13 @@
+id: domain-renewal-bill
+title: "A bill for a domain or directory listing you may never have ordered"
+plain: "It looks like a bill for a domain or listing. Check with the company you really use before paying."
+severity: high
+points: 21
+category: content
+when:
+  any: ["/\\bdomain (?:name )?(?:expir\\w+|renewal|listing|registration)\\b[^\n]{0,300}\\b(?:search engines?|customers? to (?:find|locate) you|failure to (?:complete|renew)|domain listing)\\b/", "/\\b(?:annual|business|company) (?:directory|listing)\\b[^\n]{0,120}\\b(?:renewal|invoice|amount due|fee)\\b/"]
+  also: ["/(?:[$€£₹] ?\\d|amount|pay)/"]
+  not_from: ["godaddy.com", "namecheap.com", "cloudflare.com", "squarespace.com", "ionos.com", "ionos.co.uk", "gandi.net", "porkbun.com", "google.com"]
+examples:
+  phish: "Subject: Domain expiration notice\n\nThis is your notice to renew your domain listing. Failure to complete your renewal may make it hard for customers to find you. Amount: £86."
+  legit: "Subject: Your new website\n\nThe new site is live on our domain. Tell us what you think!"

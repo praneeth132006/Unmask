@@ -1,0 +1,13 @@
+id: scholarship-or-loan-fee
+title: "Offers a grant, scholarship or debt relief for a fee or your login"
+plain: "It promises a scholarship, grant or loan relief but wants a fee or your login first."
+severity: high
+points: 18
+category: content
+when:
+  any: ["/\\b(?:scholarship|grant|bursary|financial aid|student loan|loan forgiveness|debt relief)\\b[^\n]{0,200}\\b(?:processing fee|application fee|admin(?:istration)? fee|registration fee|fsa id|bank login|pay (?:a |the )?(?:small )?fee|act before|final (?:step|chance))\\b/"]
+  also: ["/\\b(?:congratulations|awarded|selected|chosen|eligible|pre-?approved|release|unlock|final (?:step|chance)|fsa id|bank login)\\b/"]
+  not_from: ["studentaid.gov", "ed.gov", "ucas.com", "gov.uk", "scholarships.gov.in"]
+examples:
+  phish: "Subject: You have been awarded a scholarship\n\nCongratulations, you were chosen for a $5,000 scholarship. Pay the processing fee of $45 within 24 hours to release it."
+  legit: "Subject: Scholarship open day\n\nCome to the open day to learn how to apply for a scholarship. Applying is free."

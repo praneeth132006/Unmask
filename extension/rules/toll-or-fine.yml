@@ -1,0 +1,14 @@
+id: toll-or-fine
+title: "Asks you to pay a toll, parking charge or fine through a link"
+plain: "It says you owe a small toll, parking charge or fine and links to a payment page, a common card-stealing trick."
+severity: medium
+points: 14
+category: content
+when:
+  any: ["/\\b(?:unpaid|outstanding|overdue|final notice|pending)\\b[^.\n]{0,50}\\b(?:toll|parking|penalty charge|traffic (?:fine|violation|ticket)|e-?challan|congestion charge|road charge)\\b/", "/\\b(?:toll|parking charge|penalty charge|traffic fine|e-?challan)\\b[^.\n]{0,80}\\b(?:unpaid|outstanding|overdue|final notice|not (?:been )?paid)\\b/"]
+  also: ["pay", "penalty", "late fee", "/[$€£₹] ?\\d/"]
+  needs_link: true
+  not_from: ["gov.uk", "service.gov.uk", "ezpassny.com", "e-zpassny.com", "sunpass.com", "thetollroads.com", "parivahan.gov.in", "tfl.gov.uk", "ringgo.co.uk", "paybyphone.com"]
+examples:
+  phish: "Subject: Unpaid parking charge - final notice\n\nYou have an unpaid parking charge of £3.50. Pay by 28 December to avoid a £70 penalty: https://pay-parking-notice.example/view"
+  legit: "Subject: Parking at the venue\n\nParking is free after 6pm. Doors open at 7."

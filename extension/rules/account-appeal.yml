@@ -1,0 +1,13 @@
+id: account-appeal
+title: "Says your page or ads are suspended and sends you to an appeal form"
+plain: "It says your page or ads were suspended and wants you to fill in an appeal form. Go to the real site yourself."
+severity: medium
+points: 15
+category: content
+when:
+  any: ["/\\b(?:ads?|page|channel|profile|business account|account)\\b[^.\n]{0,60}\\b(?:suspended|disabled|restricted|removed|no longer running)\\b[^\n]{0,300}\\b(?:submit (?:an )?appeal|appeal (?:within|form|now)|request (?:a )?review)\\b/"]
+  needs_link: true
+  not_from: ["google.com", "facebookmail.com", "meta.com", "instagram.com", "linkedin.com", "tiktok.com", "youtube.com", "x.com", "amazon.com", "ebay.com"]
+examples:
+  phish: "Subject: Your page is suspended\n\nYour page will be removed. Submit an appeal within 48 hours: https://appeal-form.example"
+  legit: "Subject: School fundraising page\n\nOur fundraising page is live. Please share it with friends."

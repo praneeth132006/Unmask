@@ -1,0 +1,13 @@
+id: guaranteed-return
+title: "Promises guaranteed profit or an early pension payout"
+plain: "It promises guaranteed profit. Real investments never do."
+severity: high
+points: 18
+category: content
+when:
+  any: ["/\\bguaranteed\\b[^.\n]{0,40}\\b(?:returns|return (?:of|on)|\\d+ ?% returns?|profits?|income|interest)\\b/", "/\\b\\d{1,3} ?% (?:guaranteed|daily|weekly|monthly|per (?:day|week|month))\\b[^.\n]{0,40}\\b(?:returns?|profits?|income|interest)?/", "/\\b(?:unlock|release|access) (?:your )?pension (?:early|now|cash|before)\\b/"]
+  also: ["/\\b(?:invest|deposit|pension|crypto|bitcoin|trading|savings|broker|courier|whatsapp|telegram)\\b/"]
+  not_from: ["ft.com", "moneysavingexpert.com"]
+examples:
+  phish: "Subject: Release your pension early\n\nMove your pension and earn a guaranteed 12% return. A courier will bring the papers today."
+  legit: "Subject: Pension statement\n\nYour annual pension statement is ready. The value of investments can go down as well as up."

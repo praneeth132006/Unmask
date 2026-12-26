@@ -1,0 +1,12 @@
+id: family-new-number
+title: "Someone “in the family” with a new number asks for money"
+plain: "It says a relative has a new number or email and needs money, a very common trick."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(?:hi|hello|hey|dear) (?:mum|mom|mummy|dad|daddy|gran|grandma|nan|nana|grandad|grandpa|auntie|aunty|uncle)\\b[^\n]{0,200}\\b(?:new|temporary|different|friend'?s) (?:number|phone|email|mobile)\\b/", "/\\b(?:lost|dropped|broke|broken|smashed|damaged) my phone\\b[^\n]{0,160}\\b(?:new|temporary|this) (?:number|phone)\\b/", "/\\b(?:hi|hello|hey) (?:mum|mom|dad|gran|nan|grandma|grandpa)\\b[^\n]{0,40}\\b(?:my )?new (?:email|number)\\b/"]
+  also: ["/\\b(?:send|pay|transfer|lend|borrow|money|bill|gift ?cards?|£ ?\\d|\\$ ?\\d|€ ?\\d|₹ ?\\d)/"]
+examples:
+  phish: "Hi mum, I dropped my phone down the toilet, this is my new number. Can you send £850 to my friend today? I will pay you back"
+  legit: "Hi mum, I got home fine. Dad has my new number if you need it. See you on Sunday!"

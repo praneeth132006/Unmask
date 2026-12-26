@@ -1,5 +1,35 @@
 [
   {
+    "id": "account-appeal",
+    "title": "Says your page or ads are suspended and sends you to an appeal form",
+    "plain": "It says your page or ads were suspended and wants you to fill in an appeal form. Go to the real site yourself.",
+    "severity": "medium",
+    "points": 15,
+    "category": "content",
+    "any": [
+      "/\\b(?:ads?|page|channel|profile|business account|account)\\b[^.\n]{0,60}\\b(?:suspended|disabled|restricted|removed|no longer running)\\b[^\n]{0,300}\\b(?:submit (?:an )?appeal|appeal (?:within|form|now)|request (?:a )?review)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": true,
+    "notFrom": [
+      "google.com",
+      "facebookmail.com",
+      "meta.com",
+      "instagram.com",
+      "linkedin.com",
+      "tiktok.com",
+      "youtube.com",
+      "x.com",
+      "amazon.com",
+      "ebay.com"
+    ],
+    "examples": {
+      "phish": "Subject: Your page is suspended\n\nYour page will be removed. Submit an appeal within 48 hours: https://appeal-form.example",
+      "legit": "Subject: School fundraising page\n\nOur fundraising page is live. Please share it with friends."
+    }
+  },
+  {
     "id": "advance-fee",
     "title": "An inheritance, lottery or fund transfer for a stranger",
     "plain": "It offers you a large sum (an inheritance, a lottery win, unclaimed funds), the classic advance-fee scam.",
@@ -32,6 +62,98 @@
     }
   },
   {
+    "id": "app-file-lure",
+    "title": "Wants you to install an app from a file",
+    "plain": "It wants you to install an app from a file instead of the official app store.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b[\\w-]{2,40}\\.apk\\b/",
+      "/\\b(?:install|download) (?:the |this |our )?(?:apk|app file)\\b/"
+    ],
+    "also": [
+      "/\\b(?:install|download|open|update|challan|kyc|bank|invitation|bill)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "github.com",
+      "f-droid.org"
+    ],
+    "examples": {
+      "phish": "Subject: Traffic e-challan\n\nDownload RTO-challan.apk and install it to view your fine.",
+      "legit": "Subject: Our app\n\nOur new app is in the App Store and on Google Play."
+    }
+  },
+  {
+    "id": "benefits-stopped",
+    "title": "Says your benefits or Social Security will stop",
+    "plain": "It says your benefits will stop unless you act or call. Government offices write by post.",
+    "severity": "high",
+    "points": 20,
+    "category": "content",
+    "any": [
+      "/\\b(?:social security|medicare|benefits?|pension payments?)\\b[^.\n]{0,60}\\b(?:will be|has been|have been|are being) (?:stopped|suspended|cancelled|terminated|blocked)\\b/"
+    ],
+    "also": [
+      "/\\b(?:call|ssn|social security number|confirm|verify|click|immediately)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "ssa.gov",
+      "medicare.gov",
+      "gov.uk",
+      "service.gov.uk"
+    ],
+    "examples": {
+      "phish": "Subject: Social Security\n\nYour Social Security benefits will be stopped. Call +1 888 555 0142 and confirm your SSN.",
+      "legit": "Subject: Newsletter\n\nThis month we explain how Social Security benefits are worked out."
+    }
+  },
+  {
+    "id": "cheque-overpayment",
+    "title": "Sends a cheque and wants part of the money sent on",
+    "plain": "It gives you a cheque and wants part of it sent on. The cheque bounces later and the money you sent is gone.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(?:deposit|cash|bank) (?:the |this |a )?(?:cheque|check|cashier'?s check|money order)\\b[^\n]{0,200}\\b(?:send|transfer|forward|zelle|keep|buy|purchase|remaining|balance|gift)\\b/",
+      "/\\b(?:cheque|check)\\b[^\n]{0,120}\\bkeep \\S{1,10} (?:for yourself|as your)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Personal assistant\n\nYou will receive a check for $2,450. Deposit the check, keep $400 as your weekly pay and send the remaining balance to my supplier by Zelle.",
+      "legit": "Subject: Lunch money\n\nI owe you for lunch. Want me to bank transfer it or bring cash on Monday?"
+    }
+  },
+  {
+    "id": "code-request",
+    "title": "Asks you to send back a code",
+    "plain": "It asks for a security code. Anyone who gets that code can get into your account.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(?:send|forward|reply with|text|give|tell|share|read)\\b[^.\n]{0,40}\\b(?:the |that |your )?(?:\\d[- ]?digits?|code|otp|pin)\\b[^.\n]{0,40}\\b(?:sent|received|got|just|to me|back|here|digits)\\b/",
+      "/\\bwhat is the code we (?:just )?sent\\b/",
+      "/\\breply with (?:the |your )?(?:\\d[- ]?digits?|code|otp)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "What is the code we just sent you? Reply with the 6 digits",
+      "legit": "Your code is 482113. Never share it with anyone, including our staff."
+    }
+  },
+  {
     "id": "crypto-giveaway",
     "title": "Crypto giveaway or \"double your coins\" offer",
     "plain": "It promises free or doubled cryptocurrency if you send some first. That money is never returned.",
@@ -50,6 +172,139 @@
     "examples": {
       "phish": "Subject: Official ETH giveaway\n\nTo celebrate, send 0.5 ETH to the address below and receive 1 ETH back, double your coins instantly!",
       "legit": "Subject: Your monthly statement\n\nYour crypto exchange statement for October is ready in your account."
+    }
+  },
+  {
+    "id": "debt-threat",
+    "title": "Threatens court or your credit record over a bill",
+    "plain": "It threatens court or a bad credit record over a bill. Check that you really owe it before paying.",
+    "severity": "medium",
+    "points": 12,
+    "category": "content",
+    "any": [
+      "/\\b(?:invoice|bill|debt|balance|payment)\\b[^\n]{0,260}\\b(?:court proceedings|legal action|bailiffs?|credit (?:record|score|bureau|file)|debt collectors?|enforcement agents?)\\b/"
+    ],
+    "also": [
+      "/\\b(?:within \\d+ (?:hours|days)|today|immediately|final notice|last notice)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "gov.uk",
+      "service.gov.uk"
+    ],
+    "examples": {
+      "phish": "Subject: FINAL NOTICE unpaid invoice\n\nPay the invoice within 24 hours or court proceedings will start.",
+      "legit": "Subject: Your invoice\n\nYour invoice is attached. Payment is due in 30 days."
+    }
+  },
+  {
+    "id": "digital-arrest",
+    "title": "Claims you are under investigation and must stay on a call or pay",
+    "plain": "It pretends to be the police or customs and threatens arrest. No real force does this by email or video call.",
+    "severity": "high",
+    "points": 25,
+    "category": "content",
+    "any": [
+      "/\\bdigital(?:ly)? arrest/",
+      "/\\b(?:cbi|ncb|enforcement directorate|cyber ?crime|customs|police|narcotics|interpol|federal agents?)\\b[^\n]{0,160}\\b(?:arrest warrant|warrant (?:for|against)|illegal parcel|money laundering|under investigation|non-?bailable)\\b/",
+      "/\\b(?:arrest warrant|money laundering case)\\b[^\n]{0,120}\\b(?:in your name|against you|your aadhaar|your ssn|social security number)\\b/"
+    ],
+    "also": [
+      "/\\b(?:pay|transfer|video call|skype|whatsapp|call|contact|verify|deposit|fine|immediately)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "bbc.co.uk",
+      "nytimes.com",
+      "theguardian.com",
+      "timesofindia.com"
+    ],
+    "examples": {
+      "phish": "Subject: CBI notice\n\nThe CBI has registered a money laundering case. An arrest warrant is issued in your name. Join the Skype video call immediately and deposit the verification amount.",
+      "legit": "Subject: Community meeting\n\nThe local police team will attend our street meeting on Tuesday to talk about bike theft."
+    }
+  },
+  {
+    "id": "domain-renewal-bill",
+    "title": "A bill for a domain or directory listing you may never have ordered",
+    "plain": "It looks like a bill for a domain or listing. Check with the company you really use before paying.",
+    "severity": "high",
+    "points": 21,
+    "category": "content",
+    "any": [
+      "/\\bdomain (?:name )?(?:expir\\w+|renewal|listing|registration)\\b[^\n]{0,300}\\b(?:search engines?|customers? to (?:find|locate) you|failure to (?:complete|renew)|domain listing)\\b/",
+      "/\\b(?:annual|business|company) (?:directory|listing)\\b[^\n]{0,120}\\b(?:renewal|invoice|amount due|fee)\\b/"
+    ],
+    "also": [
+      "/(?:[$€£₹] ?\\d|amount|pay)/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "godaddy.com",
+      "namecheap.com",
+      "cloudflare.com",
+      "squarespace.com",
+      "ionos.com",
+      "ionos.co.uk",
+      "gandi.net",
+      "porkbun.com",
+      "google.com"
+    ],
+    "examples": {
+      "phish": "Subject: Domain expiration notice\n\nThis is your notice to renew your domain listing. Failure to complete your renewal may make it hard for customers to find you. Amount: £86.",
+      "legit": "Subject: Your new website\n\nThe new site is live on our domain. Tell us what you think!"
+    }
+  },
+  {
+    "id": "family-new-number",
+    "title": "Someone “in the family” with a new number asks for money",
+    "plain": "It says a relative has a new number or email and needs money, a very common trick.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(?:hi|hello|hey|dear) (?:mum|mom|mummy|dad|daddy|gran|grandma|nan|nana|grandad|grandpa|auntie|aunty|uncle)\\b[^\n]{0,200}\\b(?:new|temporary|different|friend'?s) (?:number|phone|email|mobile)\\b/",
+      "/\\b(?:lost|dropped|broke|broken|smashed|damaged) my phone\\b[^\n]{0,160}\\b(?:new|temporary|this) (?:number|phone)\\b/",
+      "/\\b(?:hi|hello|hey) (?:mum|mom|dad|gran|nan|grandma|grandpa)\\b[^\n]{0,40}\\b(?:my )?new (?:email|number)\\b/"
+    ],
+    "also": [
+      "/\\b(?:send|pay|transfer|lend|borrow|money|bill|gift ?cards?|£ ?\\d|\\$ ?\\d|€ ?\\d|₹ ?\\d)/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Hi mum, I dropped my phone down the toilet, this is my new number. Can you send £850 to my friend today? I will pay you back",
+      "legit": "Hi mum, I got home fine. Dad has my new number if you need it. See you on Sunday!"
+    }
+  },
+  {
+    "id": "guaranteed-return",
+    "title": "Promises guaranteed profit or an early pension payout",
+    "plain": "It promises guaranteed profit. Real investments never do.",
+    "severity": "high",
+    "points": 18,
+    "category": "content",
+    "any": [
+      "/\\bguaranteed\\b[^.\n]{0,40}\\b(?:returns|return (?:of|on)|\\d+ ?% returns?|profits?|income|interest)\\b/",
+      "/\\b\\d{1,3} ?% (?:guaranteed|daily|weekly|monthly|per (?:day|week|month))\\b[^.\n]{0,40}\\b(?:returns?|profits?|income|interest)?/",
+      "/\\b(?:unlock|release|access) (?:your )?pension (?:early|now|cash|before)\\b/"
+    ],
+    "also": [
+      "/\\b(?:invest|deposit|pension|crypto|bitcoin|trading|savings|broker|courier|whatsapp|telegram)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "ft.com",
+      "moneysavingexpert.com"
+    ],
+    "examples": {
+      "phish": "Subject: Release your pension early\n\nMove your pension and earn a guaranteed 12% return. A courier will bring the papers today.",
+      "legit": "Subject: Pension statement\n\nYour annual pension statement is ready. The value of investments can go down as well as up."
     }
   },
   {
@@ -135,11 +390,31 @@
     }
   },
   {
+    "id": "order-on-credit",
+    "title": "A large order on credit, delivered to a storage unit",
+    "plain": "It wants goods now and pays later, delivered to a storage unit. Call the organisation on its published number first.",
+    "severity": "high",
+    "points": 21,
+    "category": "content",
+    "any": [
+      "/\\b(?:30|45|60|90|net) ?-? ?(?:day|30|45|60|90)s? (?:terms|credit|account)\\b[^\n]{0,400}\\b(?:storage unit|freight forwarder|self[- ]storage|warehouse unit|credit application)\\b/",
+      "/\\b(?:purchase order|please supply)\\b[^\n]{0,400}\\b(?:storage unit|freight forwarder|self[- ]storage)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Purchase order\n\nPlease supply 60 drills on 30 day terms. Delivery to our storage unit on Dock Road. Send your credit application form.",
+      "legit": "Subject: Purchase order 114\n\nPlease supply 4 boxes of paper to our office. Payment on 30 day terms as usual."
+    }
+  },
+  {
     "id": "parcel-fee",
     "title": "Asks for a small fee to release a parcel",
     "plain": "It says a parcel is held until you pay a small fee, a common card-stealing trick.",
     "severity": "medium",
-    "points": 12,
+    "points": 15,
     "category": "content",
     "any": [
       "/(parcel|package|shipment|delivery)[^.\n]{0,60}(on hold|held|suspended|could not be delivered|undeliverable|awaiting payment)/",
@@ -171,6 +446,135 @@
     "examples": {
       "phish": "Subject: Your package is on hold\n\nYour package is on hold due to an unpaid customs fee of $1.99. Pay now to reschedule delivery: https://track-parcel.example/pay",
       "legit": "Subject: Your order has shipped\n\nGood news, your order is on its way and should arrive Thursday. Track it in your account."
+    }
+  },
+  {
+    "id": "pay-to-receive",
+    "title": "Tells you to enter a PIN or scan a code to receive money",
+    "plain": "It says you must enter a PIN or scan a code to receive money. PINs are only ever for paying.",
+    "severity": "high",
+    "points": 24,
+    "category": "content",
+    "any": [
+      "/\\benter (?:your )?(?:card|bank) (?:details|number)\\b[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim) (?:the |your )?(?:money|payment|refund|amount)\\b/",
+      "/\\b(?:enter|type|use) (?:your )?(?:upi )?pin\\b[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim|credit|accept)\\b/",
+      "/\\bscan (?:this |the )?(?:qr|code)[^.\n]{0,40}\\b(?:to )?(?:receive|get|claim) (?:your |the )?(?:money|payment|refund|cashback|amount)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Your cashback of ₹2,000 is ready. Approve the request and enter your UPI PIN to receive it.",
+      "legit": "Never enter your PIN on a website you don’t know. You paid ₹250 to Raju Tea Stall."
+    }
+  },
+  {
+    "id": "power-cut-threat",
+    "title": "Threatens to cut your power or phone unless you call or pay",
+    "plain": "It threatens to cut your electricity or phone tonight. Real companies don’t do this by message.",
+    "severity": "high",
+    "points": 20,
+    "category": "content",
+    "any": [
+      "/\\b(?:electricity|power|gas|bijli)\\b[^.\n]{0,60}\\b(?:cut|disconnected|kaat|switched off)\\b[^.\n]{0,40}\\b(?:tonight|today|9[.:]30|aaj|within \\d+ hours?)\\b/",
+      "/\\b(?:sim|mobile|phone) (?:card |number |connection |service )?(?:will be|is being) (?:blocked|deactivated|disconnected)\\b[^.\n]{0,40}\\b(?:today|24 hours|2 hours|trai|kyc)\\b/",
+      "/\\baaj raat\\b[^.\n]{0,40}\\bbijli\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Final notice\n\nDear consumer, your electricity will be disconnected tonight at 9:30 pm because last month’s bill was not updated. Contact our officer on 98300 12345.",
+      "legit": "Subject: Planned maintenance\n\nWe are upgrading lines in your area on 12 January between 10:00 and 14:00. Your supply may be interrupted for short periods."
+    }
+  },
+  {
+    "id": "prize-fee",
+    "title": "Asks for a fee before you get a prize",
+    "plain": "It says you won something but must pay a fee first. The prize doesn’t exist.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(?:won|winner|prize|lottery|jackpot|draw)\\b[^\n]{0,240}\\b(?:admin(?:istration)?|processing|transfer|release|clearance|insurance|courier|handling) (?:fee|charge|cost)s?\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Congratulations\n\nYou have won the prize draw. Transfer the admin fee of $25 first to claim it.",
+      "legit": "Subject: Prize draw rules\n\nEnter the prize draw by Friday. Entry is free and there is nothing to pay."
+    }
+  },
+  {
+    "id": "rental-deposit",
+    "title": "Asks for a deposit on a home you haven’t seen",
+    "plain": "It wants a deposit before you have seen the home. The keys never arrive.",
+    "severity": "high",
+    "points": 18,
+    "category": "content",
+    "any": [
+      "/\\b(?:deposit|first month'?s? rent|holding fee)\\b[^\n]{0,200}\\b(?:abroad|overseas|out of (?:the )?(?:country|town)|unable to show|can(?:'t|not) show|without (?:a )?viewing|post (?:you )?the keys|send (?:you )?the keys|courier the keys|mail (?:you )?the keys)\\b/",
+      "/\\b(?:abroad|overseas|out of (?:the )?country)\\b[^\n]{0,200}\\b(?:deposit|first month'?s? rent)\\b[^\n]{0,80}\\bkeys?\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Room to rent\n\nI am working abroad so I cannot show the flat. Pay the deposit and first month's rent and I will post you the keys.",
+      "legit": "Subject: Viewing on Saturday\n\nCome and see the flat on Saturday at 11. If you like it, the deposit is due when you sign."
+    }
+  },
+  {
+    "id": "safe-account",
+    "title": "Asks you to move money to a “safe account”",
+    "plain": "It asks you to move your money to a “safe account”. No bank or police force ever does this.",
+    "severity": "high",
+    "points": 25,
+    "category": "content",
+    "any": [
+      "/\\b(?:safe|secure|holding|protected) account\\b[^.\n]{0,60}\\b(?:move|transfer|send|money|funds|savings)\\b/",
+      "/\\b(?:move|transfer|send)\\b[^.\n]{0,60}\\b(?:to|into) (?:a|the|our|your new) (?:safe|secure|holding|protected) account\\b/",
+      "/\\b(?:do not|don't) tell (?:your |the )?(?:bank|family|police|children)\\b/"
+    ],
+    "also": [],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [],
+    "examples": {
+      "phish": "Subject: Fraud on your account\n\nYour savings are at risk. Transfer your funds to a safe account today. Do not tell your bank.",
+      "legit": "Subject: Your statement\n\nYour savings account statement is ready to view."
+    }
+  },
+  {
+    "id": "scholarship-or-loan-fee",
+    "title": "Offers a grant, scholarship or debt relief for a fee or your login",
+    "plain": "It promises a scholarship, grant or loan relief but wants a fee or your login first.",
+    "severity": "high",
+    "points": 18,
+    "category": "content",
+    "any": [
+      "/\\b(?:scholarship|grant|bursary|financial aid|student loan|loan forgiveness|debt relief)\\b[^\n]{0,200}\\b(?:processing fee|application fee|admin(?:istration)? fee|registration fee|fsa id|bank login|pay (?:a |the )?(?:small )?fee|act before|final (?:step|chance))\\b/"
+    ],
+    "also": [
+      "/\\b(?:congratulations|awarded|selected|chosen|eligible|pre-?approved|release|unlock|final (?:step|chance)|fsa id|bank login)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "studentaid.gov",
+      "ed.gov",
+      "ucas.com",
+      "gov.uk",
+      "scholarships.gov.in"
+    ],
+    "examples": {
+      "phish": "Subject: You have been awarded a scholarship\n\nCongratulations, you were chosen for a $5,000 scholarship. Pay the processing fee of $45 within 24 hours to release it.",
+      "legit": "Subject: Scholarship open day\n\nCome to the open day to learn how to apply for a scholarship. Applying is free."
     }
   },
   {
@@ -236,6 +640,70 @@
     "examples": {
       "phish": "Subject: HMRC: you are eligible for a tax refund\n\nYou are eligible for a tax refund of 412.80 GBP. Submit your claim before Friday: https://hmrc-refund.example/claim",
       "legit": "Subject: Your tax return was received\n\nThank you. Your return was received and is being processed. No action is needed."
+    }
+  },
+  {
+    "id": "tech-support-call",
+    "title": "Offers “support” that needs remote control of your computer",
+    "plain": "It wants you to install a program that lets a stranger control your computer.",
+    "severity": "high",
+    "points": 22,
+    "category": "content",
+    "any": [
+      "/\\b(?:anydesk|team ?viewer|ultraviewer|screen ?connect|quick ?assist|rustdesk|supremo|logmein|remote (?:access|assistance|desktop) (?:app|tool|software|session))\\b/"
+    ],
+    "also": [
+      "/\\b(?:call|phone|dial|ring|refund|bank|virus|infected|hacked|compromised|security (?:alert|issue)|cancel)\\b/"
+    ],
+    "subject": [],
+    "needsLink": false,
+    "notFrom": [
+      "anydesk.com",
+      "teamviewer.com",
+      "microsoft.com",
+      "connectwise.com",
+      "logmein.com",
+      "goto.com"
+    ],
+    "examples": {
+      "phish": "Subject: BT Technical Support\n\nYour router has been hacked. Install AnyDesk and call 0800 555 0199 so our engineer can fix it. Do not tell your bank.",
+      "legit": "Subject: Team lunch\n\nShall we go for lunch on Friday? The new place by the station is good."
+    }
+  },
+  {
+    "id": "toll-or-fine",
+    "title": "Asks you to pay a toll, parking charge or fine through a link",
+    "plain": "It says you owe a small toll, parking charge or fine and links to a payment page, a common card-stealing trick.",
+    "severity": "medium",
+    "points": 14,
+    "category": "content",
+    "any": [
+      "/\\b(?:unpaid|outstanding|overdue|final notice|pending)\\b[^.\n]{0,50}\\b(?:toll|parking|penalty charge|traffic (?:fine|violation|ticket)|e-?challan|congestion charge|road charge)\\b/",
+      "/\\b(?:toll|parking charge|penalty charge|traffic fine|e-?challan)\\b[^.\n]{0,80}\\b(?:unpaid|outstanding|overdue|final notice|not (?:been )?paid)\\b/"
+    ],
+    "also": [
+      "pay",
+      "penalty",
+      "late fee",
+      "/[$€£₹] ?\\d/"
+    ],
+    "subject": [],
+    "needsLink": true,
+    "notFrom": [
+      "gov.uk",
+      "service.gov.uk",
+      "ezpassny.com",
+      "e-zpassny.com",
+      "sunpass.com",
+      "thetollroads.com",
+      "parivahan.gov.in",
+      "tfl.gov.uk",
+      "ringgo.co.uk",
+      "paybyphone.com"
+    ],
+    "examples": {
+      "phish": "Subject: Unpaid parking charge - final notice\n\nYou have an unpaid parking charge of £3.50. Pay by 28 December to avoid a £70 penalty: https://pay-parking-notice.example/view",
+      "legit": "Subject: Parking at the venue\n\nParking is free after 6pm. Doors open at 7."
     }
   },
   {

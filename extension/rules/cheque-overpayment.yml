@@ -1,0 +1,11 @@
+id: cheque-overpayment
+title: "Sends a cheque and wants part of the money sent on"
+plain: "It gives you a cheque and wants part of it sent on. The cheque bounces later and the money you sent is gone."
+severity: high
+points: 22
+category: content
+when:
+  any: ["/\\b(?:deposit|cash|bank) (?:the |this |a )?(?:cheque|check|cashier'?s check|money order)\\b[^\n]{0,200}\\b(?:send|transfer|forward|zelle|keep|buy|purchase|remaining|balance|gift)\\b/", "/\\b(?:cheque|check)\\b[^\n]{0,120}\\bkeep \\S{1,10} (?:for yourself|as your)\\b/"]
+examples:
+  phish: "Subject: Personal assistant\n\nYou will receive a check for $2,450. Deposit the check, keep $400 as your weekly pay and send the remaining balance to my supplier by Zelle."
+  legit: "Subject: Lunch money\n\nI owe you for lunch. Want me to bank transfer it or bring cash on Monday?"
