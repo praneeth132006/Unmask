@@ -271,7 +271,9 @@ export function analyzeContent(email: ParsedEmail): ContentResult {
   if (urgency.length) {
     findings.push({ id: 'urgency', category: 'content', severity: urgency.length > 1 ? 'medium' : 'low', points: urgency.length > 1 ? 12 : 5, title: 'Uses pressure and urgency', target: { kind: 'text', phrases: urgency }, detail: `Phrases like ${urgency.slice(0, 3).map((u) => `"${u}"`).join(', ')} are designed to make you act before thinking.` });
   }
-  const creds = [...matches(haystack, CREDENTIALS), ...foreignPhrases(haystack, 'credentials')];
+  // "Please confirm your details at reception" asks for nothing online: that needs a link, a form or a file.
+  const somewhere = links.length > 0 || email.attachments.length > 0 || /<(?:form|input)\b/i.test(email.html ?? '');
+  const creds = [...matches(haystack, CREDENTIALS).filter((c) => somewhere || !/(?:details|information)$/i.test(c)), ...foreignPhrases(haystack, 'credentials')];
   if (creds.length) {
     findings.push({ id: 'credential-request', category: 'content', severity: 'medium', points: 15, title: 'Asks you to verify or re-enter account details', target: { kind: 'text', phrases: creds }, detail: `Found ${creds.slice(0, 3).map((u) => `"${u}"`).join(', ')}.` });
   }

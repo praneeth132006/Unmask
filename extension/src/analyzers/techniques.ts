@@ -191,7 +191,7 @@ export function archivePasswordFindings(visibleText: string, subject: string, at
  */
 const JOB_WORDS = /\b(job (?:offer|opportunit(?:y|ies)|position|opening)|vacanc(?:y|ies)|hiring|recruit(?:er|ment|ing)|hr (?:team|department|manager)|human resources|remote (?:job|work|position|role)|work(?:ing)? from home|part[- ]time|full[- ]time|interview|onboarding|candidate|your (?:resume|cv|application|profile)|salary|employment|we (?:reviewed|found) your (?:resume|cv|profile))\b/gi;
 const CHAT_APP = /\b(?:t\.me\/|wa\.me\/|telegram|whats\s?app|signal app|wechat|text (?:me|us) (?:on|at|via))/i;
-const TASK = /\b(?:(?:like|rate|review|optimi[sz]e|boost|rank)\s+(?:youtube |tiktok )?(?:videos?|products?|apps?|hotels?|orders?|posts?)|tasks? (?:a|per) day|daily (?:pay|earnings?|commission|tasks?)|commission (?:per|for each) (?:task|order)|earn (?:up to )?[$€£₹]?\s?\d[\d,]*\s?(?:usd|eur)? (?:a|per) day)\b/i;
+const TASK = /\b(?:(?:like|rate|review|optimi[sz]e|boost|rank)\s+(?:youtube |tiktok )?(?:videos?|products?|apps?|hotels?|orders?|posts?)|tasks? (?:a|per) day|daily (?:pay|earnings?|commission|tasks?)|commission (?:per|for each) (?:task|order)|earn (?:up to )?(?:[$€£₹]\s?)?\d[\d,]*(?:\s?(?:-|to)\s?(?:[$€£₹]\s?)?\d[\d,]*)?\s?(?:usd|eur|gbp|inr|dollars|pounds|euros)? (?:(?:a|per|each|every) day|daily)|\d+\s?-\s?\d+ (?:mins?|minutes|hours?) (?:a|per) day)\b/i;
 const UPFRONT = /\b(?:(?:purchase|buy|order) (?:the |your )?(?:equipment|laptop|software|starter kit|office supplies|work (?:station|kit))|send (?:you )?a (?:check|cheque)|deposit (?:the |a |this )?(?:check|cheque)|mobile deposit|registration fee|training fee|onboarding fee|(?:refundable )?security deposit|processing fee|pay (?:a |the )?(?:small )?(?:fee|deposit)|top[- ]?up|usdt|crypto(?:currency)? (?:deposit|wallet))\b/i;
 const NO_INTERVIEW = /\b(?:no (?:interview|experience) (?:needed|required)|without (?:an )?interview|hired (?:immediately|instantly|on the spot)|start (?:today|immediately|right away))\b/i;
 const PERSONAL = /\b(?:send|provide|submit|share|forward)\b[^.!?\n]{0,50}\b(?:bank (?:details|account|login)|account number|routing number|ssn|social security|passport|national id|aadhaar|pan card|driver'?s licen[cs]e|id card)\b/i;
@@ -225,7 +225,7 @@ export function jobScamFindings(email: ParsedEmail, visibleText: string, auth: A
       points: severity === 'critical' ? 32 : severity === 'high' ? 22 : 12,
       title: 'Looks like a fake job offer',
       detail: `It talks about a job, and it ${counted.map((s) => s.why).join('; ')}. Real employers interview you properly, never ask you to pay, buy equipment with a cheque they send, or do paid “tasks”, and don’t move hiring to Telegram or WhatsApp.`,
-      plain: 'This job offer has the signs of a scam: real employers never ask you to pay or move to a chat app.',
+      plain: severity === 'medium' ? 'It is about a job and has one sign that fake job offers share. Look the job up on the company’s own website.' : 'This job offer has the signs of a scam: real employers never ask you to pay or move to a chat app.',
       target: { kind: 'text', phrases: counted.map((s) => s.phrase).filter((p): p is string => !!p).slice(0, 4) },
     },
   ];

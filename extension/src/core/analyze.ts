@@ -9,6 +9,7 @@ import { analyzeLinks, MAX_LINKS } from '../analyzers/links';
 import { analyzeAttachments } from '../analyzers/attachments';
 import { analyzeTrackers } from '../analyzers/trackers';
 import { analyzeBec, paymentText } from '../analyzers/bec';
+import { forwardedFindings, readForwarded } from '../analyzers/forwarded';
 import { historyFindings, type SenderHistory } from '../analyzers/history';
 import { senderTraits } from '../analyzers/fingerprint';
 import { findBrandLogos, logoFindings } from '../analyzers/logos';
@@ -195,6 +196,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
     () => calendarFindings(email, auth, invites),
     () => ruleFindings({ email, visibleText: content.visibleText, auth, hasLinkLike: links.length > 0 || attachments.some((a) => !a.inline) }),
   ].flatMap((check) => attempt<Finding[]>('scam patterns', [], check));
+  const forwarded = attempt('forwarded email', null, () => readForwarded(email, email.html ? content.visibleText : email.text ?? ''));
   const familiar = attempt('familiar names', [], () => familiarFindings(email, opts.history));
   const pressure = [...content.findings, ...becFindings].some((f) => ['credential-request', 'html-form', 'urgency', 'bec-bank-change', 'bec-payment', 'bec-gift-card'].includes(f.id));
   const logos = await attemptAsync('logos', [], () => findBrandLogos(email, opts.decodeImage));
@@ -224,7 +226,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
   // Real mail doesn't break the checks; an email that does was probably built to.
   const failedFinding: Finding[] = failed.length ? [{ id: 'check-failed', category: 'content', severity: 'medium', points: 10, title: 'Part of this email is malformed, so a check couldn’t run', detail: `Not checked: ${[...new Set(failed)].join(', ')}. Scammers sometimes break an email on purpose to get past checks.`, plain: 'Part of it is broken in a way that stops checks from working.' }] : [];
 
-  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...familiar, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...namesOnly.findings, ...failedFinding];
+  const everything = [...authFindings, ...pathFindings, ...senderFindings, ...attempt('forwarded email', [], () => forwardedFindings(email, forwarded)), ...content.findings, ...linkFindings, ...attachmentFindings, ...trackerFindings, ...becFindings, ...techniqueFindings, ...familiar, ...pastFindings, ...qrFindings(qrCodes), ...fakeLogoFindings, ...protectFindings, ...radarHits, ...attachedEmailFindings(attachedEmails), ...namesOnly.findings, ...failedFinding];
   // Trusting a whole shared service (xero.com) says nothing about which of its customers wrote.
   const trustApplies = verifiedTrusted && !platformSender;
   const findings = sortFindings(trustApplies ? applyTrust(everything) : everything);
@@ -247,6 +249,7 @@ export async function analyzeRawEmail(raw: string | ArrayBuffer | Uint8Array, op
     ...(payees.length ? { payees } : {}),
     ...(unchecked.length ? { unchecked } : {}),
     ...(attachedEmails.length ? { attachedEmails } : {}),
+    ...(forwarded ? { forwarded } : {}),
   };
 }
 

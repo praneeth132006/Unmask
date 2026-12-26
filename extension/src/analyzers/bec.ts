@@ -9,6 +9,7 @@ import { FREE_MAIL_DOMAINS } from './brands';
 import { registrableDomain, sameOrg } from '../lib/domain';
 import { foreignPhrases } from './languages';
 import { payeeAccounts, type PayeeAccount } from './payee';
+import { getHeaders } from '../core/parse';
 import { readable, withoutQuotes } from './phrasing';
 
 const BANK_CHANGE = [
@@ -33,7 +34,7 @@ const WARNING_ABOUT = /\b(?:never|not (?:changed|change)|won't|will not|do(?:es)
 
 const PAYMENT = [
   /\b(process|make|send|initiate|arrange|release|complete|effect) (a |an |the |this )?(urgent |quick |same[- ]day )?(payment|wire( transfer)?|bank transfer|transfer|remittance)\b/i,
-  /\b(outstanding|overdue|unpaid|pending) (invoice|payment|balance)s?\b/i,
+  /\b(outstanding|overdue|unpaid) (invoice|payment|balance)s?|\bpending (invoice|payment)s?\b/i,
   /\b(iban|swift( code)?|bic|routing number|sort code|beneficiary (account|name|bank))\b/i,
   /\bpay (this|the attached) invoice\b/i,
   /\b(?:need|get|want) (?:a |the )?(?:payment|transfer|chaps|bacs)\b[^.!?\n]{0,20}\b(?:sent|made|done|out)\b/i,
@@ -50,6 +51,14 @@ const GIFT_CARDS = [
   /\b(buy|purchase|get|pick up|grab|need) .{0,40}(?:gift ?cards?|(?:amazon|apple|google play|steam|itunes|visa) vouchers?)\b/i,
   /\b(itunes|apple|google play|steam|amazon|ebay|visa|target|walmart|razer) (gift )?cards?\b/i,
   /\b(scratch|send me|email me|photo of) (off )?(the )?(codes?|pins?|card numbers?|back of the cards?)\b/i,
+];
+
+/** Someone wants the cards or their codes sent to them. A shop selling gift cards never writes this. */
+const GIFT_ASK = [
+  GIFT_CARDS[2]!,
+  /\b(?:i need you to|need you to|can you|could you|please|kindly|help me|i want you to|want to|for me to)\b[^.!?\n]{0,40}\b(?:buy|purchase|get|pick up|grab)\b[^.!?\n]{0,40}\b(?:gift ?cards?|vouchers?|cards?)\b/i,
+  /\b(?:reimburse|pay you back|refund you)\b/i,
+  /\b(?:pay|paid|payment|settle)\b[^.!?\n]{0,40}\b(?:with|by|in|using|via)\b[^.!?\n]{0,15}\bgift ?cards?\b/i,
 ];
 
 const PRETEXT = [
@@ -107,8 +116,11 @@ export function analyzeBec(email: ParsedEmail, visibleText: string, fileText = '
   // In a long newsletter a price and the word "today" are far apart and mean nothing together.
   const sumAt = sum.length ? text.toLowerCase().indexOf(sum[0]!) : -1;
   if (sumAt >= 0 && DEADLINE.test(text.slice(Math.max(0, sumAt - 80), sumAt + sum[0]!.length + 80))) payment.push(sum[0]!);
-  const gift = matches(text, GIFT_CARDS, WARNING_ABOUT);
+  const giftWords = matches(text, GIFT_CARDS, WARNING_ABOUT);
   const pretext = matches(text, PRETEXT);
+  const bulk = getHeaders(email, 'list-unsubscribe').length > 0;
+  const giftAsk = giftWords.length > 0 && (matches(text, GIFT_ASK, WARNING_ABOUT).length > 0 || (pretext.length > 0 && !bulk));
+  const gift = giftAsk ? giftWords : [];
   const inFile = (xs: string[]) => fileText !== '' && xs.length > 0 && !xs.some((x) => readable(`${email.subject} ${visibleText}`).toLowerCase().includes(x));
 
   if (bank.length) {
@@ -116,6 +128,9 @@ export function analyzeBec(email: ParsedEmail, visibleText: string, fileText = '
   }
   if (gift.length) {
     findings.push({ id: 'bec-gift-card', category: 'content', severity: 'high', points: 22, target: { kind: 'text', phrases: gift }, title: 'Asks you to buy gift cards', detail: `Found ${quote(gift)}. No real boss, company or government agency asks to be paid in gift cards.` });
+  }
+  if (giftWords.length && !giftAsk) {
+    findings.push({ id: 'gift-card-mention', category: 'content', severity: 'low', points: bulk ? 0 : 4, target: { kind: 'text', phrases: giftWords }, title: 'Mentions gift cards', detail: `Found ${quote(giftWords)}. That is normal in a shop’s advert. Never send anyone the codes on a card.` });
   }
   if (payment.length) {
     findings.push({ id: 'bec-payment', category: 'content', severity: 'medium', points: 10, target: { kind: 'text', phrases: payment }, title: 'Asks for a payment or transfer', detail: `Found ${quote(payment)}.` });

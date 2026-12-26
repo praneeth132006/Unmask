@@ -274,4 +274,6 @@ export interface Report {
   traced?: { from: string; urls: string[] }[];
   /** Emails attached to this one ("forward as attachment"), analyzed the same way. */
   attachedEmails?: { filename: string; report: Report }[];
+  /** The sender and subject written inside a forwarded email. Nothing proves them. */
+  forwarded?: { name: string; address: string; subject: string };
 }

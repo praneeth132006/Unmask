@@ -58,8 +58,9 @@ export function indicators(report: Report, maxUrls = 50): Indicators {
   const entry = entryHop(report.forensics.hops);
   const callback = report.findings.some((f) => f.id === 'callback-phishing' || f.id === 'platform-abuse');
   return {
-    senderAddress: email.from?.address ?? null,
-    senderDomain: email.from?.domain ?? null,
+    // The person who forwarded a scam is not the scammer.
+    senderAddress: report.forwarded?.address ?? email.from?.address ?? null,
+    senderDomain: report.forwarded?.address.split('@')[1] ?? email.from?.domain ?? null,
     replyTo: email.replyTo.map((r) => r.address),
     returnPath: email.returnPath,
     originIp: report.forensics.originIp,
