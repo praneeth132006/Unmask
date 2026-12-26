@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { Report } from '../../core/types';
 import { drawShareCard, shareText } from '../shareCard';
-import { Button } from './ui';
+import { Button, copyText as copyToClipboard } from './ui';
 import { Icon } from './Icon';
 
 /** "Warn someone": a picture and a text of the verdict, to send to family or a team chat. */
 export function ShareCard({ report }: { report: Report }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'saved' | 'text'>('idle');
+  const [state, setState] = useState<'idle' | 'copied' | 'saved' | 'text' | 'failed'>('idle');
   if (report.verdict === 'clear') return null;
 
   const image = async (): Promise<Blob | null> => {
@@ -34,8 +34,7 @@ export function ShareCard({ report }: { report: Report }) {
     setState('saved');
   };
   const copyText = async () => {
-    await navigator.clipboard.writeText(shareText(report));
-    setState('text');
+    setState((await copyToClipboard(shareText(report))) ? 'text' : 'failed');
   };
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs" data-testid="share-card">
@@ -47,7 +46,7 @@ export function ShareCard({ report }: { report: Report }) {
       </div>
       {state !== 'idle' && (
         <p className="w-full text-[var(--good)]" role="status">
-          {state === 'copied' ? 'Picture copied. Paste it into a chat.' : state === 'saved' ? 'Saved as unmask-warning.png.' : 'Text copied.'}
+          {state === 'copied' ? 'Picture copied. Paste it into a chat.' : state === 'saved' ? 'Saved as unmask-warning.png.' : state === 'failed' ? 'Your browser blocked copying. Use Save instead.' : 'Text copied.'}
         </p>
       )}
     </div>

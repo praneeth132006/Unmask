@@ -21,7 +21,11 @@ interface Cached {
 
 async function readCache(): Promise<Cached> {
   try {
-    return ((await browser.storage.local.get(RADAR_KEY))[RADAR_KEY] as Cached | undefined) ?? { fetched: 0, tried: 0 };
+    const c = (await browser.storage.local.get(RADAR_KEY))[RADAR_KEY] as Partial<Cached> | undefined;
+    const time = (v: unknown) => (typeof v === 'number' && v <= Date.now() ? v : 0);
+    const ok = Array.isArray(c?.feed?.entries);
+    // A damaged list counts as never downloaded, so a fresh one replaces it.
+    return { ...(ok ? { feed: c!.feed } : {}), fetched: ok ? time(c!.fetched) : 0, tried: time(c?.tried) };
   } catch {
     return { fetched: 0, tried: 0 };
   }

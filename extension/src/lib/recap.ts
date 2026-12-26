@@ -6,7 +6,7 @@
 import { attackLabel, hypotheses } from '../core/assessment';
 import { claimedBrand } from '../core/plain';
 import type { Report } from '../core/types';
-import type { Stats, WeekStats } from './stats';
+import { weekOf, type Stats, type WeekStats } from './stats';
 
 /** What a risky email adds to the yearly counts: the brand it faked and its main trick. Nothing else. */
 export function recapTags(report: Report): { brand?: string; kind?: string } {
@@ -45,8 +45,34 @@ const nextWeek = (week: string) => {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 };
 
-export function yearRecap(stats: Stats, year: number): YearRecap {
-  const weeks = Object.entries(stats.weeks).filter(([k]) => k.startsWith(`${year}-`)).sort(([a], [b]) => a.localeCompare(b));
+const minus = (a: Record<string, number> | undefined, b: Record<string, number> | undefined) => (a && b ? Object.fromEntries(Object.entries(a).map(([k, n]) => [k, n - (b[k] ?? 0)] as const).filter(([, n]) => n > 0)) : a);
+
+/** The part of each week that belongs to the year. A week starting 28 December also holds the first days of January. */
+function weeksOf(stats: Stats, year: number, now: Date): [string, WeekStats][] {
+  const current = weekOf(now);
+  const out: [string, WeekStats][] = [];
+  for (const [k, w] of Object.entries(stats.weeks)) {
+    // A computer clock that was wrong for a while can leave weeks from the future.
+    if (k > current) continue;
+    const monday = Number(k.slice(0, 4));
+    const j = w.nextYear;
+    if (monday === year) out.push([k, j ? { ...w, checked: w.checked - j.checked, warned: w.warned - j.warned, high: w.high - j.high, clicksStopped: w.clicksStopped - j.clicksStopped, repliesStopped: w.repliesStopped - j.repliesStopped, brands: minus(w.brands, j.brands), kinds: minus(w.kinds, j.kinds) } : w]);
+    else if (monday === year - 1 && j) out.push([k, j]);
+  }
+  return out.sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** Years with something counted, the one to show first at the front: last year's recap stays up through January. */
+export function recapYears(stats: Stats, now = new Date()): number[] {
+  const years = [...new Set(Object.keys(stats.weeks).flatMap((k) => [Number(k.slice(0, 4)), Number(k.slice(0, 4)) + 1]))]
+    .filter((y) => y <= now.getFullYear() && weeksOf(stats, y, now).some(([, w]) => w.checked > 0))
+    .sort((a, b) => b - a);
+  if (now.getMonth() === 0 && years[0] === now.getFullYear() && years[1] === now.getFullYear() - 1) [years[0], years[1]] = [years[1]!, years[0]!];
+  return years;
+}
+
+export function yearRecap(stats: Stats, year: number, now = new Date()): YearRecap {
+  const weeks = weeksOf(stats, year, now);
   const list: WeekStats[] = weeks.map(([, w]) => w);
   const sum = (f: (w: WeekStats) => number) => list.reduce((n, w) => n + (f(w) || 0), 0);
   let longest = 0, run = 0, prev = '';
@@ -127,7 +153,7 @@ export function drawRecapCard(r: YearRecap, canvas: HTMLCanvasElement, logo?: Ca
   // Headline number
   ctx.font = font(30, 500);
   ctx.fillStyle = DIM;
-  ctx.fillText(`This year, Unmask checked`, P, 260);
+  ctx.fillText(`In ${r.year}, Unmask checked`, P, 260);
   ctx.font = font(148, 800);
   ctx.fillStyle = TEXT;
   ctx.fillText(n(r.checked), P - 6, 400);
@@ -166,7 +192,7 @@ export function drawRecapCard(r: YearRecap, canvas: HTMLCanvasElement, logo?: Ca
   if (r.topKind) facts.push(['Top trick', r.topKind.label]);
   if (r.riskiestWeek) facts.push(['Riskiest week', `${weekLabel(r.riskiestWeek.week)} · ${plural(r.riskiestWeek.warned, 'warning')}`]);
   if (r.quizBest !== null) facts.push(['Best quiz score', `${r.quizBest}%`]);
-  if (!facts.length) facts.push(['Protected', `${plural(r.activeWeeks, 'week')} this year`]);
+  if (!facts.length) facts.push(['Protected', `${plural(r.activeWeeks, 'week')} in ${r.year}`]);
   let y = 990;
   for (const [k, v] of facts.slice(0, 3)) {
     ctx.strokeStyle = LINE;

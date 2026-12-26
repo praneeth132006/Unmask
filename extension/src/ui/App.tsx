@@ -3,6 +3,7 @@ import { RecapCard } from './components/RecapCard';
 import { EXAMPLE_EMAIL } from '../demo/example';
 import { AiCard } from './components/AiCard';
 import { browser } from 'wxt/browser';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PEEK_KEY, type InboxStatus, type PendingPeek } from '../lib/messages';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { analyzeRawEmail, withExtraFindings } from '../core/analyze';
@@ -21,7 +22,7 @@ import { loadHistory, rememberSender } from '../lib/historyStore';
 import { loadProtection } from '../lib/protectionStore';
 import { loadRadar } from '../lib/radarStore';
 import { decodeImageInBrowser } from '../lib/imageDecode';
-import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, patchSettings, type Settings, type Theme } from '../lib/settings';
+import { applyTheme, applyTextSize, DEFAULT_SETTINGS, loadSettings, onSettingsChanged, patchSettings, SAVE_FAILED, type Settings, type Theme } from '../lib/settings';
 import type { HighlightTarget } from '../lib/highlight';
 import { brandOwningDomain, FREE_MAIL_DOMAINS } from '../analyzers/brands';
 import { GmailFetchError, messageKey, useGmail } from './useGmail';
@@ -60,6 +61,7 @@ const TAB_LABEL: Record<TabId, string> = {
 export function App() {
   const gmail = useGmail();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [source, setSource] = useState<Source | null>(null);
@@ -81,7 +83,13 @@ export function App() {
 
   useEffect(() => {
     void loadSettings().then(setSettings);
-    return onSettingsChanged(setSettings);
+    const failed = () => setSaveFailed(true);
+    window.addEventListener(SAVE_FAILED, failed);
+    const off = onSettingsChanged(setSettings);
+    return () => {
+      off();
+      window.removeEventListener(SAVE_FAILED, failed);
+    };
   }, []);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   useEffect(() => applyTextSize(settings.largeText), [settings.largeText]);
@@ -339,6 +347,8 @@ export function App() {
   };
 
   const openFile = (file: File) => {
+    setShowSettings(false);
+    setPasting(false);
     void analyze(async () => {
       // Very large inputs would freeze the panel; real emails are far smaller (Gmail's limit is 25 MB of attachments).
       if (file.size > MAX_EMAIL_BYTES) throw new Error(`This file is ${(file.size / 1024 / 1024).toFixed(0)} MB. Unmask analyzes emails up to ${MAX_EMAIL_BYTES / 1024 / 1024} MB.`);
@@ -351,6 +361,7 @@ export function App() {
     setSource(null);
     setReport(null);
     setError(null);
+    setLoading(false);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -385,7 +396,8 @@ export function App() {
         setDragging(true);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
+        // The pointer left the panel, not just moved between two things inside it.
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragging(false);
       }}
       onDrop={onDrop}
     >
@@ -409,7 +421,7 @@ export function App() {
                 }}
               />
             </label>
-            <Button variant="ghost" className="!p-1.5" title="Paste raw email source" onClick={() => setPasting(true)}>
+            <Button variant="ghost" className="!p-1.5" title="Paste raw email source" aria-label="Paste raw email source" onClick={() => { setShowSettings(false); setPasting(true); }}>
               <Icon name="paste" />
             </Button>
             <Button variant="ghost" className="!p-1.5" title={`Theme: ${settings.theme} (click to change)`} onClick={cycleTheme}>
@@ -454,6 +466,12 @@ export function App() {
       </header>
 
       <main className="p-3">
+        {saveFailed && (
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--bad)] bg-[var(--bad-soft)] p-2.5 text-xs" role="alert">
+            <p className="flex-1">Your last change wasn’t saved: this browser refused to store it, usually because the disk is full. Free some space and try again.</p>
+            <button type="button" className="font-medium underline" onClick={() => setSaveFailed(false)}>OK</button>
+          </div>
+        )}
         {showSettings ? (
           <SettingsPanel settings={settings} onClose={() => setShowSettings(false)} onSaved={setSettings} />
         ) : pasting ? (
@@ -745,7 +763,7 @@ function EmptyState({
       )}
 
       <WeeklyCard />
-      <RecapCard />
+      <ErrorBoundary quiet><RecapCard /></ErrorBoundary>
 
       <h2 className="mb-2 mt-6 px-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Tools</h2>
       <div className="grid grid-cols-2 gap-2">

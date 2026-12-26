@@ -450,9 +450,9 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     e.stopImmediatePropagation();
   }
 
-  async function guard(what: 'link' | 'reply', opts: DialogOptions): Promise<boolean> {
+  async function guard(what: 'link' | 'reply', opts: DialogOptions, report?: Report): Promise<boolean> {
     const go = await confirmDialog(doc, opts);
-    if (!go) deps.onEvent?.({ type: 'stopped', what });
+    if (!go) deps.onEvent?.({ type: 'stopped', what, ...(report ? { key: report.email.messageId ?? `${report.email.from?.address}|${report.email.date}|${report.email.subject}`, high: report.verdict === 'high' } : {}) });
     return go;
   }
 
@@ -491,7 +491,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     const dialog = replyDialog(s, reportForReply(reply));
     if (!dialog) return;
     stopEvent(e);
-    if (!(await guard('reply', dialog))) return;
+    if (!(await guard('reply', dialog, reportForReply(reply)))) return;
     reply.setAttribute(BYPASS_ATTR, '');
     press(reply);
   }
@@ -506,7 +506,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     const dialog = replyDialog(deps.settings(), reportForReply(button));
     if (!dialog) return;
     stopEvent(e);
-    if (!(await guard('reply', dialog))) return;
+    if (!(await guard('reply', dialog, reportForReply(button)))) return;
     button.setAttribute(BYPASS_ATTR, '');
     press(button);
   }
@@ -568,7 +568,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
       const w = linkWarning(report, href, saferedirect);
       dialog = w && { title: 'Wait, this link goes to', target: w.host, reasons: w.reasons, ...familyChoice(s, report, 'Open anyway', 'opening links'), ...(deps.previewLink && deps.canPreview?.() ? { preview: () => deps.previewLink!(href) } : {}) };
     }
-    if (!dialog || (await guard('link', dialog))) win.open(url, contact ? '_self' : '_blank', 'noopener,noreferrer');
+    if (!dialog || (await guard('link', dialog, report))) win.open(url, contact ? '_self' : '_blank', 'noopener,noreferrer');
   }
 
   /** A form in a risky email sends what was typed to its address without any link being clicked. */
@@ -583,7 +583,7 @@ export function startProtection(deps: ProtectDeps): { stop: () => void; scan: ()
     if (report && report.verdict === 'clear' && !report.notChecked) return;
     stopEvent(e);
     const action = form.getAttribute('action') ?? '';
-    const go = await guard('link', { title: 'Wait, this form sends what you typed to', target: safeUrl(action)?.hostname ?? (action || 'an unknown address'), reasons: ['Real companies don’t ask for passwords or card numbers inside an email.'], ...familyChoice(s, report, 'Send anyway', 'sending forms') });
+    const go = await guard('link', { title: 'Wait, this form sends what you typed to', target: safeUrl(action)?.hostname ?? (action || 'an unknown address'), reasons: ['Real companies don’t ask for passwords or card numbers inside an email.'], ...familyChoice(s, report, 'Send anyway', 'sending forms') }, report);
     if (!go) return;
     form.setAttribute(BYPASS_ATTR, '');
     (form as HTMLFormElement).requestSubmit();

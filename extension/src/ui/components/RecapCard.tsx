@@ -1,15 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawRecapCard, recapText, yearRecap, type YearRecap } from '../../lib/recap';
+import { drawRecapCard, recapText, recapYears, yearRecap, type YearRecap } from '../../lib/recap';
 import type { Stats } from '../../lib/stats';
 import { loadStats } from '../../lib/statsStore';
-import { Button } from './ui';
+import { Button, copyText } from './ui';
 import { Icon } from './Icon';
-
-/** Years with something counted, newest first. */
-export function recapYears(stats: Stats): number[] {
-  const years = new Set(Object.entries(stats.weeks).filter(([, w]) => w.checked > 0).map(([k]) => Number(k.slice(0, 4))));
-  return [...years].filter(Number.isFinite).sort((a, b) => b - a);
-}
 
 function loadLogo(): Promise<HTMLImageElement | undefined> {
   return new Promise((resolve) => {
@@ -26,7 +20,7 @@ export function RecapCard() {
   const [year, setYear] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState('');
-  const [state, setState] = useState<'' | 'copied' | 'saved' | 'text' | 'shared'>('');
+  const [state, setState] = useState<'' | 'copied' | 'saved' | 'text' | 'shared' | 'failed'>('');
   const canvas = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -86,8 +80,7 @@ export function RecapCard() {
       setState('shared');
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return;
-      await navigator.clipboard.writeText(recapText(recap));
-      setState('text');
+      setState((await copyText(recapText(recap))) ? 'text' : 'failed');
     }
   };
 
@@ -115,11 +108,11 @@ export function RecapCard() {
             <Button onClick={share}><Icon name="upload" className="h-3.5 w-3.5" /> Share</Button>
             <Button onClick={copy}><Icon name="copy" className="h-3.5 w-3.5" /> Copy picture</Button>
             <Button onClick={save}>Save</Button>
-            <Button onClick={async () => { await navigator.clipboard.writeText(recapText(recap)); setState('text'); }}>Text</Button>
+            <Button onClick={async () => setState((await copyText(recapText(recap))) ? 'text' : 'failed')}>Text</Button>
           </div>
           {state && (
-            <p className="mt-2 text-[var(--good)]" role="status">
-              {state === 'copied' ? 'Picture copied. Paste it into a chat or post.' : state === 'saved' ? `Saved as ${fileName}.` : state === 'shared' ? 'Shared.' : 'Text copied.'}
+            <p className={`mt-2 ${state === 'failed' ? 'text-[var(--bad)]' : 'text-[var(--good)]'}`} role="status">
+              {state === 'failed' ? 'Your browser blocked copying. Use Save instead.' : state === 'copied' ? 'Picture copied. Paste it into a chat or post.' : state === 'saved' ? `Saved as ${fileName}.` : state === 'shared' ? 'Shared.' : 'Text copied.'}
             </p>
           )}
           <p className="mt-2 text-[10px] text-[var(--text-3)]">Made from counts on this device: no emails, senders or links are in it.</p>

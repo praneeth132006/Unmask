@@ -50,20 +50,30 @@ export function Button({ variant = 'secondary', className = '', ...props }: Butt
   );
 }
 
+/** Copies text and says whether it worked: browsers can refuse. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<'' | 'yes' | 'no'>('');
   return (
     <Button
       variant="ghost"
       className="!px-1.5 !py-0.5 text-[11px]"
       onClick={() => {
-        navigator.clipboard.writeText(value).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1200);
+        void copyText(value).then((ok) => {
+          setDone(ok ? 'yes' : 'no');
+          setTimeout(() => setDone(''), ok ? 1200 : 3000);
         });
       }}
     >
-      {done ? 'Copied' : label}
+      <span role="status">{done === 'yes' ? 'Copied' : done === 'no' ? 'Copying was blocked' : label}</span>
     </Button>
   );
 }

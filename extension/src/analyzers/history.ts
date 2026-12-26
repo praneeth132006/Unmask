@@ -30,6 +30,14 @@ export interface SenderHistory {
 
 export const EMPTY_HISTORY: SenderHistory = { senders: {} };
 
+/** Whatever is in storage, made safe to use: damaged records are dropped, the rest is kept. */
+export function sanitizeHistory(v: unknown): SenderHistory {
+  const senders = (v as Partial<SenderHistory> | null | undefined)?.senders;
+  if (!senders || typeof senders !== 'object') return EMPTY_HISTORY;
+  const ok = (r: Partial<SenderRecord> | null) => !!r && typeof r.address === 'string' && typeof r.name === 'string' && typeof r.domain === 'string' && Number.isFinite(r.count) && Number.isFinite(r.firstSeen) && Number.isFinite(r.lastSeen) && Array.isArray(r.ids);
+  return { senders: Object.fromEntries(Object.entries(senders).filter(([, r]) => ok(r))) };
+}
+
 /** Below this many known senders the history is too thin for "first contact" to mean anything. */
 export const LEARNING_THRESHOLD = 10;
 const MAX_SENDERS = 5000;
