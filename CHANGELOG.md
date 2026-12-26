@@ -4,6 +4,8 @@ All notable changes to Unmask. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Added
 - **Scam radar:** when someone reports a scam, every other Unmask user is warned about emails that match it, and nobody's email is shared. **Report this scam** sends only one-way fingerprints (of the scam's website, sender domain, files, subject shape and layout) as a GitHub issue; once two people report the same one, it goes onto a public list that every copy of Unmask downloads and checks on the device. Scam watch cases are on it from the start.
 - **Your year with Unmask:** a shareable picture of the year: emails checked, warnings, scams stopped, the brand faked most, the top trick, your riskiest week and longest streak. Made from the counts on your device.
@@ -36,6 +38,7 @@ All notable changes to Unmask. The format follows [Keep a Changelog](https://kee
 - Reports claim only the evidence there is, keep file names in every language, and say when a PDF can't show a letter.
 - An error page from PhishTank is no longer read as "no record of this link".
 - Redirect tracing refuses private network addresses in every notation.
+- **Patched dependencies:** `domutils`, `css-what`, `fast-xml-parser`, `hono`, `vite` and `ws`. Two of them, `domutils` and `css-what`, are part of the command-line tool and the Gmail add-on.
 
 ## [0.7.0] - 2026-11-25
 
