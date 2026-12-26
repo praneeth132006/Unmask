@@ -166,7 +166,8 @@ function layout({ title, body, current, description }) {
   const burger = [
     group('Product', [['index.html', 'Home'], ['index.html#try', 'Try it live'], ['scams.html', 'Scam watch'], ['benchmark.html', 'Benchmark'], ['changelog.html', 'Changelog']]),
     group('Learn', [['guide.html', 'User guide'], ['analysis.html', 'How it works'], ['checks.html', 'What it checks'], ['files.html', 'Inside attachments'], ['reports.html', 'Reports'], ['teams.html', 'Teams and families']]),
-    group('Trust', [['privacy.html', 'Privacy'], ['permissions.html', 'Permissions'], ['limits.html', 'Limits and costs'], [REPO, 'GitHub']]),
+    group('Tools', [['check.html', 'Check a message'], ['domain.html', 'Is your domain spoofable?'], ['outlook.html', 'Outlook add-in']]),
+    group('Trust', [['trust.html', 'Data protection'], ['privacy.html', 'Privacy'], ['permissions.html', 'Permissions'], ['limits.html', 'Limits and costs'], [REPO, 'GitHub']]),
   ].join('');
   const col = (h, items) => `<div><h4>${h}</h4><ul>${items.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join('')}</ul></div>`;
   const year = new Date().getFullYear();
@@ -211,13 +212,14 @@ function layout({ title, body, current, description }) {
     <div class="foot-cta">
       <p class="foot-status"><span class="pulse" aria-hidden="true"></span>Every check runs on your device. Nothing is sent to us, ever.</p>
       <a class="btn btn-primary" data-install href="${STORE.chrome}"><span data-install-label>Add to Chrome</span></a>
+      <button type="button" class="btn btn-ghost" data-send-link hidden>Send the install link to your computer</button>
     </div>
     <div class="foot">
       <div class="foot-brand"><a class="brand" href="index.html"><img src="icon-48.png" alt="" width="28" height="28">Unmask</a><p>A free, open-source browser extension that shows what a suspicious email is really hiding.</p></div>
       ${col('Get it', [[STORE.chrome, 'Chrome Web Store'], [STORE.firefox, 'Firefox Add-ons'], [`${REPO}/releases/latest`, 'Latest zip (other browsers)'], ['index.html#try', 'Try it live'], ['scams.html', 'Scam watch'], ['changelog.html', 'Changelog']])}
       ${col('Learn', [['guide.html', 'User guide'], ['analysis.html', 'How it works'], ['checks.html', 'What it checks'], ['lessons.html', 'How scams work'], ['rules.html', 'Community rules'], ['teams.html', 'Teams and families']])}
       ${col('Tools', [['domain.html', 'Is your domain spoofable?'], ['check.html', 'Check a text message'], ['outlook.html', 'Outlook add-in'], ['reports.html', 'Reports'], ['files.html', 'Inside attachments']])}
-      ${col('Trust', [['privacy.html', 'Privacy'], ['permissions.html', 'Permissions'], ['benchmark.html', 'Benchmark'], ['limits.html', 'Limits and costs'], [`${REPO}/blob/main/SECURITY.md`, 'Security'], [REPO, 'Source on GitHub']])}
+      ${col('Trust', [['privacy.html', 'Privacy'], ['trust.html', 'Data protection'], ['permissions.html', 'Permissions'], ['benchmark.html', 'Benchmark'], ['limits.html', 'Limits and costs'], [`${REPO}/blob/main/SECURITY.md`, 'Security'], [REPO, 'Source on GitHub']])}
     </div>
   </div>
   <div class="foot-mark" aria-hidden="true" data-text="UNMASK">UNMASK</div>
@@ -226,13 +228,27 @@ function layout({ title, body, current, description }) {
 <script>
 (function () {
   var doc = document, root = doc.documentElement;
-  // The install button names the visitor's browser.
-  var ua = navigator.userAgent, label = 'Add to Chrome', href = ${JSON.stringify(STORE.chrome)};
+  // The install button names the visitor's browser. Edge, Brave and Opera install from the Chrome Web Store too.
+  // Extensions don't run on phones (or in Safari yet), so those get the message checker instead.
+  var ua = navigator.userAgent, label = 'Add to Chrome', href = ${JSON.stringify(STORE.chrome)}, here = false;
   var has = function (t) { return ua.indexOf(t) >= 0; };
-  if (has('Firefox/')) { label = 'Add to Firefox'; href = ${JSON.stringify(STORE.firefox)}; }
-  // Published only on the Chrome Web Store and Firefox Add-ons; any other browser gets the latest release zip.
-  else if (has('Edg/') || has('OPR/') || navigator.brave || (has('Safari/') && !has('Chrome/'))) { label = 'Download the latest zip'; href = ${JSON.stringify(REPO + '/releases/latest')}; }
-  doc.querySelectorAll('[data-install]').forEach(function (a) { a.href = href; a.target = '_blank'; a.rel = 'noopener'; var l = a.querySelector('[data-install-label]'); if (l) l.textContent = label; });
+  var phone = /Android|iPhone|iPad|iPod/.test(ua) || (has('Macintosh') && navigator.maxTouchPoints > 1);
+  if (phone || (has('Safari/') && !has('Chrome/'))) { label = 'Check a message'; href = 'check.html'; here = true; }
+  else if (has('Firefox/')) { label = 'Add to Firefox'; href = ${JSON.stringify(STORE.firefox)}; }
+  else if (has('Edg/')) label = 'Add to Edge';
+  else if (has('OPR/')) label = 'Add to Opera';
+  else if (navigator.brave) label = 'Add to Brave';
+  doc.querySelectorAll('[data-install]').forEach(function (a) { a.href = href; if (!here) { a.target = '_blank'; a.rel = 'noopener'; } var l = a.querySelector('[data-install-label]'); if (l) l.textContent = label; });
+  // On a phone: send yourself the link and install it later at a computer.
+  doc.querySelectorAll('[data-send-link]').forEach(function (b) {
+    if (!here) return;
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      var url = 'https://praneeth132006.github.io/Unmask/';
+      if (navigator.share) navigator.share({ title: 'Unmask', text: 'Install Unmask on your computer:', url: url }).catch(function () {});
+      else navigator.clipboard.writeText(url).then(function () { b.textContent = 'Link copied'; });
+    });
+  });
 
   // Coming back to a page puts you where you left it, even if the browser forgot.
   var key = 'unmask-scroll:' + location.pathname;
@@ -549,7 +565,7 @@ write('check.html', layout({
 <section class="page-body"><div class="wrap"><div class="demo" data-demo data-demo-empty>
 <div class="demo-input"><div class="demo-samples" role="group" aria-label="Examples"><button type="button" data-sample="sms" aria-pressed="false">Parcel-fee text</button><button type="button" data-sample="link" aria-pressed="false">Look-alike link</button><button type="button" data-sample="email" aria-pressed="false">Fake PayPal email</button></div>
 <label class="sr-only" for="demo-text">Message to check</label><textarea id="demo-text" spellcheck="false" placeholder="Paste the message or link here"></textarea>
-<div class="demo-bar"><button type="button" class="btn btn-primary" data-demo-check>Check it</button><button type="button" class="btn btn-ghost" data-install-app hidden>Add to home screen</button></div></div>
+<div class="demo-bar"><button type="button" class="btn btn-primary" data-demo-check>Check it</button><button type="button" class="btn btn-ghost" data-demo-paste hidden>Paste and check</button><button type="button" class="btn btn-ghost" data-install-app hidden>Add to home screen</button></div></div>
 <div class="demo-result" data-demo-result hidden aria-live="polite"></div></div>
 <div class="steps-row"><div><span class="step-n">1</span><p>Open this page on your phone and choose <b>Add to Home screen</b>.</p></div><div><span class="step-n">2</span><p>In Messages or WhatsApp, long-press a message and tap <b>Share</b>.</p></div><div><span class="step-n">3</span><p>Pick <b>Unmask</b>. The message is checked right away, on your phone.</p></div></div>
 </div></section>

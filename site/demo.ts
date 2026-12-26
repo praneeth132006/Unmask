@@ -20,7 +20,7 @@ const SAMPLES: Record<string, string> = {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-async function run(root: HTMLElement, text: string) {
+async function run(root: HTMLElement, text: string, show = false) {
   const out = root.querySelector<HTMLElement>('[data-demo-result]')!;
   if (!text.trim()) {
     out.hidden = true;
@@ -47,11 +47,13 @@ async function run(root: HTMLElement, text: string) {
       .join('')}</ul></details>` : ''}
     <p class="demo-note">${report.kind === 'email' ? 'Checked with the same engine as the extension, in this tab.' : 'A message has no sender to check, so only its links and wording count.'} Nothing was sent anywhere.</p>`;
   out.removeAttribute('aria-busy');
+  // On a phone the answer appears under the box, out of sight.
+  if (show && out.getBoundingClientRect().top > innerHeight - 120) out.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 export function mount(root: HTMLElement) {
   const input = root.querySelector<HTMLTextAreaElement>('textarea')!;
-  const go = () => void run(root, input.value);
+  const go = () => void run(root, input.value, true);
   root.querySelectorAll<HTMLButtonElement>('[data-sample]').forEach((btn) =>
     btn.addEventListener('click', () => {
       root.querySelectorAll('[data-sample]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
@@ -59,6 +61,11 @@ export function mount(root: HTMLElement) {
       go();
     }),
   );
+  const paste = root.querySelector<HTMLButtonElement>('[data-demo-paste]');
+  if (paste && navigator.clipboard?.readText) {
+    paste.hidden = false;
+    paste.addEventListener('click', () => void navigator.clipboard.readText().then((t) => { if (t.trim()) { input.value = t; go(); } }, () => input.focus()));
+  }
   root.querySelector('[data-demo-check]')!.addEventListener('click', go);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go(); });
   // Shared from another app (Android share sheet) or linked with ?text=: check that instead of an example.
@@ -72,7 +79,11 @@ export function mount(root: HTMLElement) {
     port1.onmessage = (e) => { if (typeof e.data === 'string' && e.data.trim()) use(e.data.trim()); };
     navigator.serviceWorker.controller.postMessage('take-shared', [port2]);
   } else if (linked) use(linked);
-  else if (!root.hasAttribute('data-demo-empty')) root.querySelector<HTMLButtonElement>('[data-sample="email"]')?.click();
+  else if (!root.hasAttribute('data-demo-empty')) {
+    root.querySelector('[data-sample="email"]')?.setAttribute('aria-pressed', 'true');
+    input.value = SAMPLES.email!;
+    void run(root, input.value);
+  }
 }
 
 const el = document.querySelector<HTMLElement>('[data-demo]');
