@@ -13,7 +13,7 @@ it('takes domains the way people paste them, and refuses ones that would trust e
   const l = sanitizeProtection({ brands: [{ name: 'Bücher', domains: ['bücher.de'] }], trusted: ['*.acme.com', '@beta.org', 'co.uk', 'gmail.com', 'ann@gmail.com'] });
   expect(l.brands[0]!.domains).toEqual(['xn--bcher-kva.de']);
   expect(l.trusted).toEqual(['acme.com', 'beta.org', 'ann@gmail.com']);
-  expect(protectionProblems({ trusted: ['co.uk', 'acme.com'] }).join()).toMatch(/co\.uk/);
+  expect(protectionProblems({ trusted: ['co.uk', 'acme.com'] }).join()).toContain('co.uk');
 });
 
 it('imports a file that was saved for an IT admin', () => {

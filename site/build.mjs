@@ -667,7 +667,7 @@ writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\
 
 // A page, picture or section that a link points to but isn't there fails the build.
 const ids = Object.fromEntries(pages.map((f) => [f, new Set([...readFileSync(join(out, f), 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
-const broken = pages.flatMap((f) => [...readFileSync(join(out, f), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => {
+const broken = pages.flatMap((f) => [...readFileSync(join(out, f), 'utf8').replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, '').matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => {
   if (u.includes('${')) return true;
   if (/^(?:[a-z]+:|\/\/)/i.test(u)) return false;
   const [path, hash] = u.replace(/&amp;/g, '&').split('#');
