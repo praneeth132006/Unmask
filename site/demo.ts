@@ -65,12 +65,17 @@ export function mount(root: HTMLElement) {
   root.querySelector('[data-demo-check]')!.addEventListener('click', go);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go(); });
   // Shared from another app (Android share sheet) or linked with ?text=: check that instead of an example.
+  // The address is cleaned at once, so the message doesn't stay in the history or get sent on a reload.
   const q = new URLSearchParams(location.search);
-  const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
-  if (shared) {
-    input.value = shared;
-    go();
-  } else if (!root.hasAttribute('data-demo-empty')) root.querySelector<HTMLButtonElement>('[data-sample="email"]')?.click();
+  const linked = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+  const use = (text: string) => { input.value = text; go(); };
+  if (q.has('shared') && navigator.serviceWorker?.controller) {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => { if (typeof e.data === 'string' && e.data.trim()) use(e.data.trim()); };
+    navigator.serviceWorker.controller.postMessage('take-shared', [port2]);
+  } else if (linked) use(linked);
+  else if (!root.hasAttribute('data-demo-empty')) root.querySelector<HTMLButtonElement>('[data-sample="email"]')?.click();
 }
 
 const el = document.querySelector<HTMLElement>('[data-demo]');

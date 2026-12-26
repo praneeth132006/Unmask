@@ -609,15 +609,32 @@ writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
   name: 'Unmask: check a message', short_name: 'Unmask', start_url: 'check.html', scope: './', display: 'standalone',
   background_color: '#0c0e0f', theme_color: '#0c0e0f', description: 'Check a text message, WhatsApp message or link for scams, on your device.',
   icons: [{ src: 'media/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
-  share_target: { action: 'check.html', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
+  share_target: { action: 'check.html', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url' } },
 }, null, 2));
 writeFileSync(join(out, 'sw.js'), `// Keeps the check page working offline. Only this site's own files are cached.
-const CACHE = 'unmask-check-v1';
+const CACHE = 'unmask-check-v2';
 const FILES = ['check.html', 'demo.js', 'style.css', 'fonts/inter-latin-opsz-normal.woff2', 'icon-48.png', 'media/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+// A message shared from another app waits here, in memory, until the page asks for it. It never reaches the network.
+let shared = '';
+self.addEventListener('message', (e) => {
+  if (e.data === 'take-shared') { e.ports[0].postMessage(shared); shared = ''; }
+});
+const page = () => caches.match('check.html').then((r) => r || fetch('check.html'));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (url.origin === location.origin && url.pathname.endsWith('/check.html')) {
+    if (e.request.method === 'POST') {
+      e.respondWith(e.request.formData().then((f) => {
+        shared = ['title', 'text', 'url'].map((k) => f.get(k)).filter((v) => typeof v === 'string' && v).join('\\n');
+        return Response.redirect('check.html?shared', 303);
+      }));
+      return;
+    }
+    // Phones that installed the first version still put the message in the address: answer from the cache, not the server.
+    if (url.search) { e.respondWith(page()); return; }
+  }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const path = url.pathname.split('/').pop() || 'index.html';
   if (!FILES.includes(path) && !url.pathname.endsWith('/fonts/inter-latin-opsz-normal.woff2')) return;
